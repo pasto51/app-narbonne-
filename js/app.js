@@ -1,10 +1,19 @@
 import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
-} from './match.js?v=10';
-import { ouvrirStore } from './store.js?v=10';
-import { estPdf, ouvrirPdf } from './pdf.js?v=10';
+} from './match.js?v=11';
+import { ouvrirStore } from './store.js?v=11';
+import { estPdf, ouvrirPdf } from './pdf.js?v=11';
 
-const VERSION = '10 · 10/12 14:22';
+// Navigateurs un peu anciens (iPhone avant iOS 17.4, Chrome avant 119) : fonction manquante utilisée par le lecteur PDF.
+if (!Promise.withResolvers) {
+  Promise.withResolvers = function withResolvers() {
+    let resolve; let reject;
+    const promise = new this((a, b) => { resolve = a; reject = b; });
+    return { promise, resolve, reject };
+  };
+}
+
+const VERSION = '11 · 10/12 14:23';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -448,7 +457,12 @@ async function importerPromosFichiers(fichiers) {
   await pause(300);
   if (!S.lecteurPromos) {
     let t = '';
-    for (const f of fichiers.filter(estPdf)) t += (await ouvrirPdf(f, 150)).textes.join('\n');
+    try {
+      for (const f of fichiers.filter(estPdf)) t += (await ouvrirPdf(f, 150)).textes.join('\n');
+    } catch (err) {
+      etat.textContent = `Impossible d'ouvrir le fichier : ${err?.message || err}`;
+      return;
+    }
     $('#promos-texte').value = t;
     $('#promos-texte').closest('details').open = true;
     etat.textContent = 'Lecture automatique indisponible ici : texte extrait ci-dessous, à mettre au format REF ; Nom ; prix ; ancien prix.';
