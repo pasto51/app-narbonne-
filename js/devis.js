@@ -1,6 +1,6 @@
 // Lecture locale (sans Claude, donc sans crédit) d'un devis PDF Narbonne Accessoires.
 // Entrée : lignes = [[{x, w, str}, ...], ...] (cellules d'une ligne, de gauche à droite), toutes pages confondues.
-import { lirePrix } from './tableau.js?v=17';
+import { lirePrix } from './tableau.js?v=19';
 
 const norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const RE_TEL = /(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}/;

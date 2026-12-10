@@ -1,13 +1,13 @@
-import './compat.js?v=17';
+import './compat.js?v=19';
 import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
-} from './match.js?v=17';
-import { ouvrirStore } from './store.js?v=17';
-import { estPdf, ouvrirPdf } from './pdf.js?v=17';
-import { analyserTableau, lignesDepuisCsv } from './tableau.js?v=17';
-import { lireDevisLocal } from './devis.js?v=17';
+} from './match.js?v=19';
+import { ouvrirStore } from './store.js?v=19';
+import { estPdf, ouvrirPdf } from './pdf.js?v=19';
+import { analyserTableau, lignesDepuisCsv } from './tableau.js?v=19';
+import { lireDevisLocal } from './devis.js?v=19';
 
-const VERSION = '17 · 10/12 15:05';
+const VERSION = '19 · 10/12 15:44';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -178,24 +178,39 @@ async function compresser(fichier, max = 1600) {
   return new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.8));
 }
 
-async function ajouterFichiersDevis(fichiers) {
-  for (const f of fichiers) {
-    if (estPdf(f)) {
-      let pdf = null; let url = '';
-      try { pdf = await ouvrirPdf(f, 10); } catch (err) {
-        console.error(err);
-        toast(`Lecture auto impossible (${String(err?.message || err).slice(0, 80)}) – PDF gardé, saisis les produits à la main`);
-      }
-      try { if (pdf) url = URL.createObjectURL(await pdf.image(1, 300)); } catch (err) { console.error(err); }
-      photosEnAttente.push({ blob: f, type: 'pdf', nom: f.name, pdf, url });
-    } else if (f.type.startsWith('image/')) {
-      const blob = await compresser(f);
-      photosEnAttente.push({ blob, type: 'image', url: URL.createObjectURL(blob) });
-    }
-  }
+// Aperçu image d'un PDF : jamais bloquant (le rendu peut échouer ou traîner sur un vieux navigateur).
+function apercuPdf(p) {
+  Promise.race([p.pdf.image(1, 300), new Promise((_, ko) => setTimeout(() => ko(new Error('aperçu trop long')), 10000))])
+    .then((blob) => { if (blob) { p.url = URL.createObjectURL(blob); afficherApercus(); } })
+    .catch((err) => console.warn('aperçu PDF', err));
+}
+function afficherApercus() {
   $('#apercu-photos').innerHTML = photosEnAttente.map((p) => (p.url
     ? `<img src="${p.url}" alt="devis" title="${esc(p.nom || '')}">`
     : `<span class="fichier-pdf">📄<br>${esc((p.nom || 'devis.pdf').slice(0, 24))}</span>`)).join('');
+}
+const etatDevis = (t) => { $('#devis-etat').textContent = t; };
+
+async function ajouterFichiersDevis(fichiers) {
+  for (const f of fichiers) {
+    if (estPdf(f)) {
+      etatDevis(`⏳ Ouverture de ${f.name || 'du PDF'}…`);
+      let pdf = null;
+      try { pdf = await ouvrirPdf(f, 10); } catch (err) {
+        console.error(err);
+        etatDevis(`⚠️ Lecture auto impossible (${String(err?.message || err).slice(0, 100)}). Le PDF est gardé : saisis les produits à la main.`);
+      }
+      const p = { blob: f, type: 'pdf', nom: f.name, pdf, url: '' };
+      photosEnAttente.push(p);
+      if (pdf) apercuPdf(p);
+    } else if (f.type.startsWith('image/')) {
+      const blob = await compresser(f);
+      photosEnAttente.push({ blob, type: 'image', url: URL.createObjectURL(blob) });
+    } else {
+      etatDevis(`⚠️ ${f.name || 'Ce fichier'} n'est ni un PDF ni une photo.`);
+    }
+  }
+  afficherApercus();
   const lisibles = photosEnAttente.filter((p) => p.type === 'image' || p.pdf);
   $('#b-ocr').hidden = !lisibles.length;
   if (lisibles.length && (S.lecteurDevis || lisibles.some((p) => p.type === 'pdf'))) lireDevis();
@@ -249,6 +264,7 @@ async function lireDevis() {
   const b = $('#b-ocr');
   b.disabled = true; b.textContent = '⏳ Lecture du devis…';
   try {
+    etatDevis('⏳ Lecture du devis…');
     // 1) Lecture locale du PDF (gratuite, marche partout) ; 2) sinon Claude (claude.ai) ou OCR.
     let res = null;
     for (const p of photosEnAttente) {
@@ -268,6 +284,7 @@ async function lireDevis() {
     if (res.date && /^\d{4}-\d{2}-\d{2}$/.test(res.date)) f.dateDevis.value = res.date;
     const connues = new Map(PROMOS.filter((p) => p.ref).map((p) => [normRef(p.ref), p]));
     const lignes = res.lignes.map((l) => ({ ...l, promo: connues.get(normRef(l.ref)) }));
+    etatDevis(lignes.length || res.numero ? `✅ Devis lu${res.numero ? ` · client ${res.numero}` : ''} · ${lignes.length} article(s). Vérifie puis touche « Enregistrer ».` : '');
     $('#ocr-res').innerHTML = lignes.length
       ? `<p class="aide">Touche les produits qui l'intéressent :</p>${lignes.map((l, i) => `<button type="button" class="chip ${l.promo ? 'promo' : ''}" data-i="${i}">+ ${esc((l.designation || l.ref || '').slice(0, 40))}${l.ref ? ` · ${esc(l.ref)}` : ''}${l.prix ? ` · ${euro(l.prix)}` : ''}${l.promo ? ' 🏷️' : ''}</button>`).join('')}`
       : '<span class="aide">Rien de lisible. Saisis les produits à la main.</span>';
@@ -280,7 +297,7 @@ async function lireDevis() {
     }));
   } catch (err) {
     console.error(err);
-    toast('Lecture impossible – saisis les produits à la main');
+    etatDevis(`⚠️ Lecture impossible (${String(err?.message || err).slice(0, 100)}) – saisis les produits à la main.`);
   }
   b.disabled = false; b.textContent = '🔎 Relire le devis';
 }
@@ -304,6 +321,7 @@ function reinitDevis() {
   $('#interets').innerHTML = '';
   $('#apercu-photos').innerHTML = '';
   $('#ocr-res').innerHTML = '';
+  etatDevis('');
   $('#b-ocr').hidden = true;
   $('#b-ocr').textContent = '🔎 Lire le devis';
   photosEnAttente.forEach((p) => URL.revokeObjectURL(p.url));
@@ -380,7 +398,7 @@ async function ouvrirFiche(numero) {
       <label>Statut<select id="fc-statut">
         ${['en cours', 'vendu', 'perdu'].map((v) => `<option ${v === c.statut ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
     ${fichiers.some((f) => f.url) ? `<h2>Devis</h2><div class="photos">${fichiers.filter((f) => f.url).map((f) => (f.type === 'pdf'
-    ? `<a class="fichier-pdf" href="${esc(f.url)}" target="_blank" rel="noopener">📄<br>${esc((f.nom || 'devis.pdf').slice(0, 24))}</a>`
+    ? `<span class="fichier-pdf"><a href="${esc(f.url)}" target="_blank" rel="noopener">📄<br>${esc((f.nom || 'devis.pdf').slice(0, 24))}</a>${S.mode === 'local' ? `<br><a href="${esc(f.url)}" download="${esc(f.nom || 'devis.pdf')}">⬇️ télécharger</a>` : ''}</span>`
     : `<img src="${esc(f.url)}" alt="devis">`)).join('')}</div>` : ''}
     ${(c.devis || []).filter((d) => d.note).map((d) => `<div class="histo">${dateFr(d.date)} – ${esc(d.note)}</div>`).join('')}
     <h2>Produits suivis</h2><div id="fc-interets"></div>
@@ -630,12 +648,18 @@ $('#b-import-promos').addEventListener('click', async () => {
   await chargerPromos(); rendrePromos();
   toast(`${nouvelles.length} promo(s) ajoutée(s)`);
 });
-$('#b-vider-manuelles').addEventListener('click', async () => {
-  if (!(await confirmer('Effacer toutes les promos importées (PDF et saisies à la main) ?'))) return;
+async function effacerPromos() {
+  const n = (await S.promosPdf()).length + (await S.promosManuelles()).length;
+  if (!n) { toast('Aucune promo importée à effacer'); return; }
+  if (!(await confirmer(`Effacer les ${n} promos importées (PDF et saisies à la main) ? Les fiches clients ne sont pas touchées.`))) return;
   await S.ecrirePromosManuelles([]);
   await S.ecrirePromosPdf([], { fichier: '', date: null });
   await chargerPromos(); rendrePromos();
-});
+  $('#import-promos-etat').textContent = '';
+  toast(`${n} promos effacées`);
+}
+$('#b-vider-manuelles').addEventListener('click', effacerPromos);
+$('#b-effacer-promos').addEventListener('click', effacerPromos);
 
 $('#b-export').addEventListener('click', async () => {
   const a = document.createElement('a');

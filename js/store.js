@@ -3,7 +3,7 @@
 //              lecture du devis par Claude (sample).
 // - "local"  : ouverte ailleurs (GitHub Pages, fichier) -> IndexedDB du navigateur.
 
-import { lignesPromosClaude } from './match.js?v=17';
+import { lignesPromosClaude } from './match.js?v=19';
 
 const LOT = 150; // promos par document dans la base cloud
 
@@ -67,7 +67,13 @@ function storeLocal() {
       return id;
     },
     async urlPhoto(id) {
-      if (!urls.has(id)) urls.set(id, (await get('photos', id))?.dataUrl || '');
+      // Chrome refuse d'ouvrir un « data: » dans un nouvel onglet : on le convertit en lien blob.
+      if (!urls.has(id)) {
+        const d = (await get('photos', id))?.dataUrl || '';
+        let u = d;
+        try { if (d) u = URL.createObjectURL(await (await fetch(d)).blob()); } catch { /* on garde le data: */ }
+        urls.set(id, u);
+      }
       return urls.get(id);
     },
     supprimerPhoto: (id) => del('photos', id),
