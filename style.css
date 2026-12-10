@@ -100,3 +100,4 @@ a { color: var(--bleu2); }
 .depot .aide { display: block; font-weight: 400; margin-top: 2px; }
 .depot.survol { background: #d4e4f2; border-color: var(--bleu2); }
 .fichier-pdf { display: inline-flex; align-items: center; justify-content: center; width: 84px; height: 84px; border-radius: 8px; background: #fde9cf; color: #8a4b0b; font-size: .75rem; text-align: center; padding: 4px; overflow: hidden; text-decoration: none; word-break: break-all; }
+.version { text-align: center; font-size: .72rem; color: var(--gris); padding: 4px 0 12px; }

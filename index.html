@@ -7,7 +7,7 @@
   <title>Suivi clients – Narbonne Accessoires</title>
   <meta name="claude:search" content="Petit CRM mobile pour vendeur en magasin : on enregistre un devis client par numéro avec sa photo et les produits qui l'intéressent. L'appli croise ces intérêts avec les promotions du moment et liste les clients à rappeler, avec un score. Interface bleue en onglets, façon appli de téléphone.">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
   <header class="top">
@@ -96,6 +96,7 @@
     <dialog id="zoom"><img alt="devis en grand"></dialog>
   </main>
 
+  <div id="version" class="version"></div>
   <nav class="onglets">
     <button data-vue="v-rappels" class="active">📞<span>À rappeler</span></button>
     <button data-vue="v-devis">➕<span>Devis</span></button>
@@ -119,6 +120,6 @@
   </template>
   <datalist id="catalogue"></datalist>
 
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=9"></script>
 </body>
 </html>

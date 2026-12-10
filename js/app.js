@@ -1,8 +1,10 @@
 import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
-} from './match.js';
-import { ouvrirStore } from './store.js';
-import { estPdf, ouvrirPdf } from './pdf.js';
+} from './match.js?v=9';
+import { ouvrirStore } from './store.js?v=9';
+import { estPdf, ouvrirPdf } from './pdf.js?v=9';
+
+const VERSION = '9 · 10/12 14:16';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -567,6 +569,7 @@ $('#in-import').addEventListener('change', async (e) => {
 
 // ---------- Démarrage ----------
 reinitDevis();
+$('#version').textContent = `Version ${VERSION}`;
 $('#etat-promos').textContent = 'Connexion…';
 (async () => {
   S = await ouvrirStore();

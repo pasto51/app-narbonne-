@@ -45,3 +45,7 @@ Si aucune promo n'est trouvée, l'action échoue sans écraser le fichier préc�
 ## Tests
 
 `npm test` lance les tests du moteur de rapprochement (Node) et ceux du scraper sur des pages d'exemple (Python).
+
+## Publier une mise à jour
+
+`python3 tools/version.py` avant chaque publication : le numéro de version augmente (affiché en bas de l’appli) et le navigateur est obligé de recharger le code.
