@@ -14,7 +14,7 @@ function workerAvecCompat(base, v) {
 function pdfjs() {
   // Fichiers en .js (et non .mjs) : servis comme du JavaScript partout, claude.ai compris.
   const base = new URL('js/vendor/', document.baseURI).href;
-  const v = '?v=13';
+  const v = '?v=15';
   libP ??= import(`${base}pdf.min.js${v}`).then((m) => {
     m.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.js${v}`;
     const w = workerAvecCompat(base, v);
@@ -41,6 +41,7 @@ export async function ouvrirPdf(blob, maxPages = 60) {
   ]).finally(() => clearTimeout(minuterie));
   const nb = Math.min(doc.numPages, maxPages);
   const textes = [];
+  const cellules = []; // lignes de cellules {x, w, str}, toutes pages, pour la lecture des tableaux
   for (let i = 1; i <= nb; i++) {
     const page = await doc.getPage(i);
     const { items } = await page.getTextContent();
@@ -52,12 +53,24 @@ export async function ouvrirPdf(blob, maxPages = 60) {
       if (!lignes.has(y)) lignes.set(y, []);
       lignes.get(y).push(it);
     }
-    textes.push([...lignes.entries()].sort((a, b) => b[0] - a[0])
-      .map(([, l]) => l.sort((a, b) => a.transform[4] - b.transform[4]).map((x) => x.str.trim()).join('  '))
-      .join('\n'));
+    const triees = [...lignes.entries()].sort((a, b) => b[0] - a[0])
+      .map(([, l]) => l.sort((a, b) => a.transform[4] - b.transform[4]));
+    textes.push(triees.map((l) => l.map((x) => x.str.trim()).join('  ')).join('\n'));
+    for (const l of triees) {
+      const row = [];
+      for (const it of l) {
+        const x = it.transform[4]; const w = it.width || it.str.length * 4;
+        const h = Math.abs(it.transform[3]) || 8;
+        const der = row[row.length - 1];
+        if (der && x - (der.x + der.w) < h * 0.35) { der.str += (x - (der.x + der.w) > h * 0.15 ? ' ' : '') + it.str; der.w = x + w - der.x; }
+        else row.push({ x, w, str: it.str });
+      }
+      cellules.push(row.map((c) => ({ ...c, str: c.str.trim() })));
+    }
   }
   return {
     nb,
+    cellules,
     total: doc.numPages,
     textes,
     texteUtile: textes.join('').replace(/\s/g, '').length > 60, // sinon : PDF scanné, on passera par l'image

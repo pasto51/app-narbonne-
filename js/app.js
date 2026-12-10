@@ -1,11 +1,12 @@
-import './compat.js?v=13';
+import './compat.js?v=15';
 import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
-} from './match.js?v=13';
-import { ouvrirStore } from './store.js?v=13';
-import { estPdf, ouvrirPdf } from './pdf.js?v=13';
+} from './match.js?v=15';
+import { ouvrirStore } from './store.js?v=15';
+import { estPdf, ouvrirPdf } from './pdf.js?v=15';
+import { analyserTableau, lignesDepuisCsv } from './tableau.js?v=15';
 
-const VERSION = '13 · 10/12 14:27';
+const VERSION = '15 · 10/12 14:34';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -440,48 +441,8 @@ function decouper(texte, taille = 5000) {
   return out;
 }
 
-async function importerPromosFichiers(fichiers) {
-  const etat = $('#import-promos-etat');
-  const recus = fichiers;
-  fichiers = fichiers.filter((f) => estPdf(f) || f.type.startsWith('image/') || /\.(txt|csv)$/i.test(f.name));
-  if (!fichiers.length) { etat.textContent = `Fichier non pris en charge : ${recus.map(descr).join(', ')}. Choisis un PDF (ou une photo du catalogue).`; return; }
-  etat.textContent = `📄 Reçu : ${fichiers.map(descr).join(', ')}`;
-  await pause(300);
-  if (!S.lecteurPromos) {
-    let t = '';
-    try {
-      for (const f of fichiers.filter(estPdf)) t += (await ouvrirPdf(f, 150)).textes.join('\n');
-    } catch (err) {
-      etat.textContent = `Impossible d'ouvrir le fichier : ${err?.message || err}`;
-      return;
-    }
-    $('#promos-texte').value = t;
-    $('#promos-texte').closest('details').open = true;
-    etat.textContent = 'Lecture automatique indisponible ici : texte extrait ci-dessous, à mettre au format REF ; Nom ; prix ; ancien prix.';
-    return;
-  }
-  const annee = new Date().getFullYear();
-  const taches = []; // { texte } ou { page, pdf } ou { image }
-  etat.textContent = '⏳ Ouverture du fichier…';
-  try {
-    for (const f of fichiers) {
-      if (estPdf(f)) {
-        const pdf = await ouvrirPdf(f, 150);
-        pdf.textes.forEach((t, k) => {
-          if (t.replace(/\s/g, '').length > 40) decouper(t).forEach((m) => taches.push({ texte: m, nom: `p.${k + 1}` }));
-          else taches.push({ page: k + 1, pdf, nom: `p.${k + 1}` }); // page scannée ou image
-        });
-        if (pdf.total > pdf.nb) toast(`Seules les ${pdf.nb} premières pages sont lues`);
-      } else if (/\.(txt|csv)$/i.test(f.name)) {
-        decouper(await f.text()).forEach((m) => taches.push({ texte: m, nom: f.name }));
-      } else taches.push({ image: await compresser(f, 2000), nom: f.name });
-    }
-  } catch (err) {
-    console.error(err);
-    etat.textContent = `Impossible d'ouvrir le fichier ${fichiers.map(descr).join(', ')} : ${err?.message || err}`;
-    return;
-  }
-
+// Lecture par Claude (consomme des crédits) : seulement en secours, sur demande.
+async function lireAvecClaude(taches, etat, annee) {
   const trouvees = [];
   const echecs = [];
   let faites = 0; let total = taches.length; let stop = null;
@@ -513,17 +474,77 @@ async function importerPromosFichiers(fichiers) {
   // 3 lectures en parallèle
   let k = 0;
   await Promise.all([0, 1, 2].map(async () => { while (k < taches.length && !stop) await lire(taches[k++]); }));
-  if (stop) { etat.textContent = stop; return; }
+  return { trouvees, echecs, stop };
+}
 
+async function importerPromosFichiers(fichiers) {
+  const etat = $('#import-promos-etat');
+  const recus = fichiers;
+  fichiers = fichiers.filter((f) => estPdf(f) || f.type.startsWith('image/') || /\.(txt|csv)$/i.test(f.name));
+  if (!fichiers.length) { etat.textContent = `Fichier non pris en charge : ${recus.map(descr).join(', ')}. Choisis un PDF (ou une photo du catalogue).`; return; }
+  etat.textContent = `📄 Reçu : ${fichiers.map(descr).join(', ')} – lecture du tableau…`;
+  const annee = new Date().getFullYear();
+  const taches = []; // pour Claude : { texte } ou { page, pdf } ou { image }
+  const cellules = []; // pour la lecture locale du tableau
+  let texteBrut = '';
+  try {
+    for (const f of fichiers) {
+      if (estPdf(f)) {
+        const pdf = await ouvrirPdf(f, 300);
+        cellules.push(...pdf.cellules);
+        texteBrut += pdf.textes.join('\n');
+        pdf.textes.forEach((t, k) => {
+          if (t.replace(/\s/g, '').length > 40) decouper(t).forEach((m) => taches.push({ texte: m, nom: `p.${k + 1}` }));
+          else taches.push({ page: k + 1, pdf, nom: `p.${k + 1}` }); // page scannée ou image
+        });
+        if (pdf.total > pdf.nb) toast(`Seules les ${pdf.nb} premières pages sont lues`);
+      } else if (/\.(txt|csv)$/i.test(f.name)) {
+        const t = await f.text();
+        cellules.push(...lignesDepuisCsv(t));
+        texteBrut += t;
+        decouper(t).forEach((m) => taches.push({ texte: m, nom: f.name }));
+      } else taches.push({ image: await compresser(f, 2000), nom: f.name });
+    }
+  } catch (err) {
+    console.error(err);
+    etat.textContent = `Impossible d'ouvrir le fichier ${fichiers.map(descr).join(', ')} : ${err?.message || err}`;
+    return;
+  }
+
+  // 1) Lecture locale du tableau : gratuite et instantanée.
+  const local = analyserTableau(cellules, { annee });
+  if (local.promos.length) {
+    const detail = `${local.lignes} lignes lues · ${local.promos.length} en promo (prix promo < prix de base) · ${local.sansPromo} sans remise ignorées`
+      + (local.colonnes ? ` · colonnes : ${local.colonnes.join(', ')}` : ' · colonnes devinées (2 prix par ligne)');
+    await enregistrerPromos(local.promos, fichiers, etat, detail);
+    return;
+  }
+
+  // 2) Tableau non reconnu : Claude en secours, seulement si on le demande.
+  if (!S.lecteurPromos) {
+    $('#promos-texte').value = texteBrut;
+    $('#promos-texte').closest('details').open = true;
+    etat.textContent = 'Tableau non reconnu (il faut une colonne « prix de base » et une colonne « prix promo »). Texte extrait ci-dessous.';
+    return;
+  }
+  etat.innerHTML = `Tableau non reconnu : pas de colonnes « prix de base » / « prix promo » trouvées (${local.lignes} lignes avec des prix).
+    <button type="button" class="secondaire" id="b-claude-promos">🤖 Lire avec Claude (utilise des crédits)</button>`;
+  $('#b-claude-promos').addEventListener('click', async () => {
+    const { trouvees, echecs, stop } = await lireAvecClaude(taches, etat, annee);
+    if (stop) { etat.textContent = stop; return; }
+    if (!trouvees.length) {
+      etat.textContent = echecs.length ? `Échec de lecture (${echecs.slice(0, 5).join(', ')}). Réessaie dans une minute.` : 'Aucune promo trouvée dans ce fichier.';
+      return;
+    }
+    await enregistrerPromos(trouvees, fichiers, etat, echecs.length ? `${echecs.length} morceau(x) illisible(s) : ${echecs.slice(0, 4).join(', ')}` : '');
+  });
+}
+
+async function enregistrerPromos(trouvees, fichiers, etat, detail) {
   const parId = new Map();
   for (const p of trouvees) parId.set(idPromo(p), { ...p, source: 'pdf' });
   const nouvelles = [...parId.values()];
-  if (!nouvelles.length) {
-    etat.textContent = echecs.length
-      ? `Échec de lecture (${echecs.slice(0, 5).join(', ')}). Réessaie dans une minute.`
-      : 'Aucune promo trouvée dans ce fichier. Est-ce bien la liste des promos ?';
-    return;
-  }
+  if (!nouvelles.length) { etat.textContent = 'Aucune promo trouvée dans ce fichier.'; return; }
   const actuelles = await S.promosPdf();
   const choix = actuelles.length
     ? await choisir(`${nouvelles.length} promos lues. Et les ${actuelles.length} promos du PDF précédent ?`, [
@@ -547,7 +568,7 @@ async function importerPromosFichiers(fichiers) {
   }
   await chargerPromos(); rendrePromos();
   etat.textContent = `✅ ${nouvelles.length} promos importées (${nouvelles.filter((p) => p.ref).length} avec référence)`
-    + (echecs.length ? ` · ${echecs.length} morceau(x) illisible(s) : ${echecs.slice(0, 4).join(', ')}` : '') + '. Vérifie-les ci-dessous.';
+    + (detail ? ` · ${detail}` : '') + '. Vérifie-les ci-dessous.';
   const n = aRappeler(CLIENTS, PROMOS).length;
   if (n) toast(`🔥 ${n} client(s) à rappeler !`);
 }
