@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f3d5e">
+  <title>Suivi clients – Narbonne Accessoires</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Suivi clients <span>promos</span></h1>
+    <div id="etat-promos" class="etat"></div>
+  </header>
+
+  <main>
+    <!-- À RAPPELER -->
+    <section id="v-rappels" class="vue active">
+      <div class="intro">
+        <strong id="nb-rappels">0</strong> client(s) à rappeler avec la bonne promo.
+      </div>
+      <div id="liste-rappels"></div>
+    </section>
+
+    <!-- NOUVEAU DEVIS -->
+    <section id="v-devis" class="vue">
+      <form id="f-devis" autocomplete="off">
+        <label>N° client *<input name="numero" required inputmode="text" placeholder="ex. 104523"></label>
+        <div class="rang">
+          <label>Nom<input name="nom" placeholder="facultatif"></label>
+          <label>Téléphone<input name="tel" type="tel" placeholder="facultatif"></label>
+        </div>
+        <div class="rang">
+          <label>Date du devis<input name="dateDevis" type="date"></label>
+          <label>Intérêt
+            <select name="chaleur">
+              <option value="chaud">🔥 Chaud</option>
+              <option value="tiede" selected>🙂 Tiède</option>
+              <option value="froid">🧊 Froid</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="photo-btn">📷 Photo du devis
+          <input id="in-photo" type="file" accept="image/*" capture="environment" multiple hidden>
+        </label>
+        <div id="apercu-photos" class="photos"></div>
+        <button type="button" id="b-ocr" class="secondaire" hidden>🔎 Lire les références sur la photo</button>
+        <div id="ocr-res" class="chips"></div>
+
+        <h2>Produits qui l'intéressent</h2>
+        <div id="interets"></div>
+        <button type="button" id="b-add-interet" class="secondaire">+ Ajouter un produit</button>
+
+        <label>Note<textarea name="note" rows="2" placeholder="ex. attend la prime, revient en mars…"></textarea></label>
+        <button type="submit" class="principal">Enregistrer le client</button>
+      </form>
+    </section>
+
+    <!-- CLIENTS -->
+    <section id="v-clients" class="vue">
+      <input id="recherche-client" type="search" placeholder="Rechercher n° client, nom, produit…">
+      <div id="liste-clients"></div>
+    </section>
+
+    <!-- PROMOS -->
+    <section id="v-promos" class="vue">
+      <input id="recherche-promo" type="search" placeholder="Rechercher une promo, une référence…">
+      <div id="liste-promos"></div>
+      <details class="bloc">
+        <summary>Ajouter des promos à la main</summary>
+        <p class="aide">Une promo par ligne : <code>REF ; Nom ; prix ; ancien prix ; % ; fin AAAA-MM-JJ</code></p>
+        <textarea id="promos-texte" rows="5" placeholder="412563 ; Auvent Fiamma F45s 3m ; 749 ; 899 ; ; 2026-12-31"></textarea>
+        <button id="b-import-promos" class="secondaire">Importer ces promos</button>
+        <button id="b-vider-manuelles" class="lien">Effacer les promos saisies à la main</button>
+      </details>
+      <details class="bloc">
+        <summary>Sauvegarde</summary>
+        <p class="aide">Les clients restent sur ce téléphone. Exporte régulièrement une sauvegarde.</p>
+        <button id="b-export" class="secondaire">⬇️ Exporter la sauvegarde</button>
+        <label class="secondaire fichier">⬆️ Restaurer une sauvegarde<input id="in-import" type="file" accept="application/json" hidden></label>
+      </details>
+    </section>
+
+    <!-- FICHE CLIENT (modale) -->
+    <dialog id="d-fiche"><div id="fiche"></div></dialog>
+  </main>
+
+  <nav class="onglets">
+    <button data-vue="v-rappels" class="active">📞<span>À rappeler</span></button>
+    <button data-vue="v-devis">➕<span>Devis</span></button>
+    <button data-vue="v-clients">👥<span>Clients</span></button>
+    <button data-vue="v-promos">🏷️<span>Promos</span></button>
+  </nav>
+
+  <template id="t-interet">
+    <div class="interet">
+      <input class="i-produit" list="catalogue" placeholder="Produit (ex. auvent Fiamma F45)" required>
+      <div class="rang">
+        <label class="mini">Réf.<input class="i-ref" inputmode="text"></label>
+        <label class="mini">Prix devis €<input class="i-prix" type="number" step="0.01"></label>
+      </div>
+      <div class="rang">
+        <label class="mini">Remise mini %<input class="i-seuil" type="number" placeholder="10"></label>
+        <label class="mini">ou prix cible €<input class="i-cible" type="number" step="0.01"></label>
+      </div>
+      <button type="button" class="suppr" title="Retirer">✕</button>
+    </div>
+  </template>
+  <datalist id="catalogue"></datalist>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

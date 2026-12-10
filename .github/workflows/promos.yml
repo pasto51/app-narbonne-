@@ -1,0 +1,30 @@
+name: Récupération mensuelle des promos
+
+on:
+  schedule:
+    - cron: "17 5 1 * *"   # le 1er de chaque mois, ~6h (heure de Paris)
+    - cron: "17 5 15 * *"  # + mi-mois, pour les promos flash
+  workflow_dispatch: {}     # bouton « Run workflow » pour lancer à la main
+
+permissions:
+  contents: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r scraper/requirements.txt
+      - run: python scraper/test_scrape.py
+      - name: Récupérer les promos
+        run: python scraper/scrape.py
+      - name: Enregistrer
+        run: |
+          git config user.name "promos-bot"
+          git config user.email "promos-bot@users.noreply.github.com"
+          git add data/promos.json
+          git diff --cached --quiet || git commit -m "Promos du $(date +%d/%m/%Y)"
+          git push

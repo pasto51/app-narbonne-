@@ -1,0 +1,9 @@
+{
+  "name": "suivi-clients-narbonne",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js && python3 scraper/test_scrape.py",
+    "start": "python3 -m http.server 8080"
+  }
+}

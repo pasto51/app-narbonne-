@@ -1,0 +1,11 @@
+{
+  "name": "Suivi clients – Narbonne Accessoires",
+  "short_name": "Suivi clients",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3f5f7",
+  "theme_color": "#0f3d5e",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

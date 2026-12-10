@@ -1,0 +1,51 @@
+{
+  "_aide": "Pages de promos à parcourir. Si le site change d'adresse ou de structure, c'est ici qu'on ajuste (pas besoin de toucher au code).",
+  "base_url": "https://www.narbonneaccessoires.fr",
+  "start_urls": [
+    "https://www.narbonneaccessoires.fr/promotions",
+    "https://www.narbonneaccessoires.fr/promotions.html",
+    "https://www.narbonneaccessoires.fr/promos",
+    "https://www.narbonneaccessoires.fr/bons-plans",
+    "https://www.narbonneaccessoires.fr/offres-du-moment",
+    "https://www.narbonneaccessoires.fr/destockage"
+  ],
+  "discover_from_home": true,
+  "discover_keywords": ["promo", "promotion", "bons-plans", "bon-plan", "offre", "destockage", "soldes", "black-friday"],
+  "page_params": ["p", "page"],
+  "max_pages": 40,
+  "delay_seconds": 1.5,
+  "fetch_product_pages_for_ref": true,
+  "max_product_pages": 400,
+  "selector_sets": [
+    {
+      "_plateforme": "Magento 2",
+      "tile": "li.product-item, div.product-item-info",
+      "name": ".product-item-link, .product-item-name a",
+      "link": "a.product-item-link, a.product-item-photo",
+      "price": "[data-price-type=finalPrice] .price, .special-price .price, .price-final_price .price",
+      "old_price": "[data-price-type=oldPrice] .price, .old-price .price",
+      "ref": "[data-product-sku], .sku .value",
+      "discount": ".discount-percent, .sticker-discount, .label-promo"
+    },
+    {
+      "_plateforme": "PrestaShop",
+      "tile": "article.product-miniature, .js-product-miniature",
+      "name": ".product-title a, .product-title, .product-name",
+      "link": ".product-title a, a.product-thumbnail",
+      "price": ".price, .product-price",
+      "old_price": ".regular-price",
+      "ref": ".product-reference, [data-reference]",
+      "discount": ".discount-percentage, .discount-product, .product-flag.discount"
+    },
+    {
+      "_plateforme": "Shopify / générique",
+      "tile": ".product-card, .grid-product, .product-tile, .card-product, .product",
+      "name": ".product-card__title, .card__heading, .product-title, .product-name, h3, h2",
+      "link": "a[href]",
+      "price": ".price-item--sale, .price--sale, .sale-price, .price ins, .price",
+      "old_price": ".price-item--regular, .compare-at-price, .price del, s",
+      "ref": ".sku, .reference, [data-sku]",
+      "discount": ".badge--sale, .discount, .promo-badge"
+    }
+  ]
+}
