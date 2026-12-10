@@ -3,7 +3,7 @@
 //              lecture du devis par Claude (sample).
 // - "local"  : ouverte ailleurs (GitHub Pages, fichier) -> IndexedDB du navigateur.
 
-import { lignesPromosClaude } from './match.js?v=15';
+import { lignesPromosClaude } from './match.js?v=16';
 
 const LOT = 150; // promos par document dans la base cloud
 
@@ -150,6 +150,19 @@ function storeCloud(db, assets, sample) {
     },
     async urlPhoto(id) { return urls.get(id) || `/_blob/${id}`; },
     async supprimerPhoto(id) { try { await assets?.delete(id); } catch { /* déjà supprimée */ } },
+    // Transfert d'un fichier pour analyse par Claude (fichier brut + texte extrait si PDF)
+    async transferer(fichier, extrait) {
+      const a = await assets?.upload(fichier);
+      const id = `t-${Date.now()}`;
+      await db.doc(`transferts/${id}`).set({
+        nom: fichier.name || 'fichier', type: fichier.type || '', taille: fichier.size || 0,
+        date: new Date().toISOString(), asset: a?.id || null,
+        texte: (extrait?.texte || '').slice(0, 200000),
+        cellules: extrait?.cellules ? JSON.stringify(extrait.cellules).slice(0, 200000) : null,
+        erreur: extrait?.erreur || null,
+      });
+      return { id, asset: a?.id || null };
+    },
     exporter: null,
     importer: null,
     lecteurDevis: sample ? lecteurClaude(sample) : null,

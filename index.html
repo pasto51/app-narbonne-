@@ -7,7 +7,7 @@
   <title>Suivi clients – Narbonne Accessoires</title>
   <meta name="claude:search" content="Petit CRM mobile pour vendeur en magasin : on enregistre un devis client par numéro avec sa photo et les produits qui l'intéressent. L'appli croise ces intérêts avec les promotions du moment et liste les clients à rappeler, avec un score. Interface bleue en onglets, façon appli de téléphone.">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
   <header class="top">
@@ -73,6 +73,11 @@
         <input id="in-promos-pdf" type="file" accept="application/pdf,.pdf,image/*,.txt,.csv,text/plain,text/csv" multiple hidden>
       </label>
       <div id="import-promos-etat" class="aide"></div>
+      <label class="photo-btn depot transfert" id="depot-transfert">📤 Transférer un fichier à Claude
+        <span class="aide">fichier promo ou devis à analyser · rien n'est importé, Claude le récupère pour adapter l'appli</span>
+        <input id="in-transfert" type="file" multiple hidden>
+      </label>
+      <div id="transfert-etat" class="aide"></div>
       <input id="recherche-promo" type="search" placeholder="Rechercher une promo, une référence…">
       <div id="liste-promos"></div>
       <details class="bloc">
@@ -120,6 +125,6 @@
   </template>
   <datalist id="catalogue"></datalist>
 
-  <script type="module" src="js/app.js?v=15"></script>
+  <script type="module" src="js/app.js?v=16"></script>
 </body>
 </html>

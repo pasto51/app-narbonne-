@@ -1,12 +1,12 @@
-import './compat.js?v=15';
+import './compat.js?v=16';
 import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
-} from './match.js?v=15';
-import { ouvrirStore } from './store.js?v=15';
-import { estPdf, ouvrirPdf } from './pdf.js?v=15';
-import { analyserTableau, lignesDepuisCsv } from './tableau.js?v=15';
+} from './match.js?v=16';
+import { ouvrirStore } from './store.js?v=16';
+import { estPdf, ouvrirPdf } from './pdf.js?v=16';
+import { analyserTableau, lignesDepuisCsv } from './tableau.js?v=16';
 
-const VERSION = '15 · 10/12 14:34';
+const VERSION = '16 · 10/12 14:38';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -578,6 +578,38 @@ $('#in-promos-pdf').addEventListener('change', async (e) => {
   await importerPromosFichiers(f);
 });
 zoneDepot($('#depot-promos'), importerPromosFichiers, () => $('#import-promos-etat'));
+
+// ---------- Transfert de fichiers à Claude ----------
+async function transfererFichiers(fichiers) {
+  const etat = $('#transfert-etat');
+  if (!S.transferer) { etat.textContent = 'Transfert possible seulement depuis le lien claude.ai.'; return; }
+  for (const f of fichiers) {
+    etat.textContent = `⏳ Envoi de ${descr(f)}…`;
+    let extrait = null;
+    if (estPdf(f)) {
+      try {
+        const pdf = await ouvrirPdf(f, 40);
+        extrait = { texte: pdf.textes.map((t, k) => `--- page ${k + 1} ---\n${t}`).join('\n'), cellules: pdf.cellules.slice(0, 1500) };
+      } catch (err) { extrait = { erreur: String(err?.message || err) }; }
+    } else if (/^text\/|\.(csv|txt)$/i.test(f.type || f.name)) {
+      try { extrait = { texte: await f.text() }; } catch { /* fichier brut seulement */ }
+    }
+    try {
+      await S.transferer(f, extrait);
+      etat.textContent = `✅ ${descr(f)} transféré. Dis à Claude dans la conversation : « c'est transféré ».`;
+    } catch (err) {
+      console.error(err);
+      etat.textContent = `Échec du transfert de ${f.name} : ${err?.code || err?.message || err}`;
+      return;
+    }
+  }
+}
+$('#in-transfert').addEventListener('change', async (e) => {
+  const f = [...e.target.files]; e.target.value = '';
+  if (!f.length) { $('#transfert-etat').textContent = AUCUN_FICHIER; return; }
+  await transfererFichiers(f);
+});
+zoneDepot($('#depot-transfert'), transfererFichiers, () => $('#transfert-etat'));
 
 $('#b-import-promos').addEventListener('click', async () => {
   const nouvelles = parserPromosTexte($('#promos-texte').value);
