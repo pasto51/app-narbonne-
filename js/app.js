@@ -1,12 +1,13 @@
-import './compat.js?v=16';
+import './compat.js?v=17';
 import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
-} from './match.js?v=16';
-import { ouvrirStore } from './store.js?v=16';
-import { estPdf, ouvrirPdf } from './pdf.js?v=16';
-import { analyserTableau, lignesDepuisCsv } from './tableau.js?v=16';
+} from './match.js?v=17';
+import { ouvrirStore } from './store.js?v=17';
+import { estPdf, ouvrirPdf } from './pdf.js?v=17';
+import { analyserTableau, lignesDepuisCsv } from './tableau.js?v=17';
+import { lireDevisLocal } from './devis.js?v=17';
 
-const VERSION = '16 · 10/12 14:38';
+const VERSION = '17 · 10/12 15:05';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -104,7 +105,7 @@ function rendreRappels() {
       <div class="promo-ligne">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(p.name)}</a>` : esc(p.name)}
         ${p.ref ? `<span class="sous">· réf. ${esc(p.ref)}</span>` : ''}<br>
         <span class="prix">${euro(p.price)}</span>${p.old_price ? `<span class="barre">${euro(p.old_price)}</span>` : ''}
-        ${remise(p) ? ` <strong>-${remise(p)}%</strong>` : ''}</div>
+        ${remise(p) ? ` <strong>-${remise(p)}%</strong>` : ''}${p.fin_serie ? ' · <strong>fin de série</strong>' : ''}</div>
       <div class="raisons">${r.raisons.map(esc).join(' · ')}</div>
       ${tel ? `<div class="tel">📞 <span>${esc(c.tel)}</span> <button class="lien" data-copier="${i}">copier le SMS</button></div>` : ''}
       <div class="actions">
@@ -248,8 +249,18 @@ async function lireDevis() {
   const b = $('#b-ocr');
   b.disabled = true; b.textContent = '⏳ Lecture du devis…';
   try {
-    const lire = S.lecteurDevis || lecteurTesseract;
-    const res = await lire(await contenuALire(await S.maxImages() || 4));
+    // 1) Lecture locale du PDF (gratuite, marche partout) ; 2) sinon Claude (claude.ai) ou OCR.
+    let res = null;
+    for (const p of photosEnAttente) {
+      if (p.type !== 'pdf' || !p.pdf?.texteUtile) continue;
+      const r = lireDevisLocal(p.pdf.cellules);
+      if (r.lignes.length || r.numero) { res = res ? { ...r, ...res, lignes: [...res.lignes, ...r.lignes] } : r; }
+    }
+    if (!res || !res.lignes.length) {
+      const lire = S.lecteurDevis || lecteurTesseract;
+      const autre = await lire(await contenuALire(await S.maxImages() || 4));
+      res = res ? { ...autre, ...res, lignes: autre.lignes } : autre;
+    }
     const f = $('#f-devis');
     if (res.numero && !f.numero.value) f.numero.value = res.numero;
     if (res.nom && !f.nom.value) f.nom.value = res.nom;
@@ -419,7 +430,7 @@ function rendrePromos() {
   $('#liste-promos').innerHTML = liste.length ? liste.map((p) => {
     const url = lienSur(p.url);
     return `<div class="carte"><div class="tete"><div>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(p.name)}</a>` : esc(p.name)}
-      <div class="sous">${p.ref ? `réf. ${esc(p.ref)}` : 'réf. inconnue'}${p.ends ? ` · fin ${dateFr(p.ends)}` : ''}${p.source === 'manuel' ? ' · saisie manuelle' : p.source === 'pdf' ? ' · catalogue PDF' : ''}</div></div>
+      <div class="sous">${p.ref ? `réf. ${esc(p.ref)}` : 'réf. inconnue'}${p.ends ? ` · fin ${dateFr(p.ends)}` : ''}${p.fin_serie ? ' · fin de série' : ''}${p.source === 'manuel' ? ' · saisie manuelle' : p.source === 'pdf' ? ' · catalogue PDF' : ''}</div></div>
       ${remise(p) ? `<span class="score">-${remise(p)}%</span>` : ''}</div>
       <span class="prix">${euro(p.price)}</span>${p.old_price ? `<span class="barre">${euro(p.old_price)}</span>` : ''}
     </div>`;

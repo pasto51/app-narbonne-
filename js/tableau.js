@@ -18,6 +18,8 @@ const estPrix = (t) => RE_PRIX.test(String(t || '').trim()) && /[,.]\d{2}\s*€?
 // Rôle d'un intitulé de colonne
 export function roleColonne(titre) {
   const t = norm(titre);
+  if (/marge|negoce|achat|\bpa\b|cout|tneg/.test(t)) return null; // prix internes : jamais lus
+  if (/\bfds\b|fin de serie|destockage|sacrifi/.test(t)) return 'fds';
   if (/promo/.test(t) && /prix|pv|tarif|€|ttc|ht/.test(t)) return 'promo';
   if (/promo/.test(t) && !/debut|fin|date|%|remise|taux/.test(t)) return 'promo';
   if (/(prix|pv|tarif).*(base|vente|public|normal|initial|catalogue)|(base|vente|public|normal|initial).*(prix|pv|tarif)|^pv ?(ttc|ht)?$|^prix ?(de )?base/.test(t)) return 'base';
@@ -100,10 +102,11 @@ function ligneLibre(cellules) {
  * @returns {{promos: Array, lignes: number, sansPromo: number, colonnes: string[]|null, mode: 'colonnes'|'libre'}}
  */
 export function analyserTableau(lignes, { annee = new Date().getFullYear() } = {}) {
-  const promos = [];
-  let lues = 0; let sansPromo = 0; let entete = null; let modeLibre = true; let colonnesVues = null;
+  const lignesLogiques = [];
+  let entete = null; let modeLibre = true; let colonnesVues = null;
   let i = 0;
-  let precedente = null;
+  let courante = null; // dernière ligne de prix lue
+  let attente = null; // morceaux (réf / désignation) lus avant leur ligne de prix
   while (i < lignes.length) {
     const h = trouverEntete(lignes, i);
     // Les lignes avant l'en-tête suivant sont lues avec l'en-tête courant (il peut se répéter à chaque page).
@@ -111,45 +114,72 @@ export function analyserTableau(lignes, { annee = new Date().getFullYear() } = {
     for (let k = i; k < finBloc; k++) {
       const cells = lignes[k].filter((c) => c.str && c.str.trim());
       if (!cells.length) continue;
-      let r;
-      if (entete) {
-        r = {};
-        for (const c of cells) {
-          const col = colonneDe(c, entete.colonnes);
-          if (!col?.role) continue;
-          r[col.role] = r[col.role] ? `${r[col.role]} ${c.str.trim()}` : c.str.trim();
-        }
-        const base = lirePrix(r.base); const promo = lirePrix(r.promo);
-        if (base == null && promo == null) {
-          // Désignation sur plusieurs lignes : on la rattache à la ligne précédente.
-          if (precedente && r.nom && !r.ref && Object.keys(r).length === 1) precedente.name = `${precedente.name} ${r.nom}`.trim();
-          continue;
-        }
-        r = { ref: r.ref || '', nom: [r.marque, r.nom].filter(Boolean).join(' '), base, promo, fin: r.fin, remise: r.remise };
-      } else {
-        r = ligneLibre(cells);
-        if (!r) continue;
+      if (!entete) {
+        const r = ligneLibre(cells);
+        if (r) lignesLogiques.push(r);
+        continue;
       }
-      lues += 1;
-      if (!(r.base > 0 && r.promo > 0 && r.promo < r.base)) { sansPromo += 1; precedente = null; continue; }
-      const p = {
-        ref: (r.ref || '').replace(/\s+/g, ''),
-        name: r.nom || r.ref || '',
-        price: r.promo,
-        old_price: r.base,
-        discount_pct: Math.round((1 - r.promo / r.base) * 100),
-        ends: r.fin ? dateIso(r.fin, annee) : null,
-      };
-      if (!p.name) { precedente = null; continue; }
-      promos.push(p);
-      precedente = p;
+      const r = {};
+      for (const c of cells) {
+        const col = colonneDe(c, entete.colonnes);
+        if (!col?.role) continue;
+        r[col.role] = r[col.role] ? `${r[col.role]} ${c.str.trim()}` : c.str.trim();
+      }
+      // Réf et désignation collées dans la même cellule : « 016569 PAELLA PAN 40 »
+      const mRef = String(r.ref || '').match(/^([A-Z0-9][A-Z0-9\-./]*\d[A-Z0-9\-./]*)\s+(.+)$/i);
+      if (mRef) { r.ref = mRef[1]; r.nom = [mRef[2], r.nom].filter(Boolean).join(' '); }
+      else if (r.ref && !/\d/.test(r.ref.split(/\s+/)[0])) { r.nom = [r.ref, r.nom].filter(Boolean).join(' '); delete r.ref; } // texte débordant dans la colonne réf
+      const base = lirePrix(r.base); const promo = lirePrix(r.promo); const fds = lirePrix(r.fds);
+      if (base == null && promo == null && fds == null) {
+        // Morceau de ligne décalé dans le PDF (réf, désignation ou marque sur la ligne d'avant ou d'après).
+        if (!r.ref && !r.nom && !r.marque) continue;
+        const cible = courante && ((r.ref && !courante.ref) || (!r.ref && (r.nom || r.marque))) ? courante : null;
+        if (cible) {
+          if (r.ref && !cible.ref) cible.ref = r.ref;
+          if (r.nom) cible.nom = cible.nom ? `${cible.nom} ${r.nom}` : r.nom;
+          if (r.marque && !cible.marque) cible.marque = r.marque;
+        } else {
+          attente = { ...(attente || {}), ...r };
+        }
+        continue;
+      }
+      const ligne = { ref: r.ref || '', nom: r.nom || '', marque: r.marque || '', base, promo, fds, fin: r.fin, remise: r.remise };
+      if (attente) {
+        if (!ligne.ref && attente.ref) ligne.ref = attente.ref;
+        if (!ligne.nom && attente.nom) ligne.nom = attente.nom;
+        if (!ligne.marque && attente.marque) ligne.marque = attente.marque;
+        attente = null;
+      }
+      lignesLogiques.push(ligne);
+      courante = ligne;
     }
     if (!h) break;
     entete = h; modeLibre = false; colonnesVues = h.colonnes.filter((c) => c.role).map((c) => `${c.str.trim()} → ${c.role}`);
     i = h.fin;
-    precedente = null;
+    courante = null; attente = null;
   }
-  return { promos, lignes: lues, sansPromo, colonnes: colonnesVues, mode: modeLibre ? 'libre' : 'colonnes' };
+
+  const promos = [];
+  let sansPromo = 0;
+  for (const r of lignesLogiques) {
+    let { promo } = r; let finSerie = false;
+    if (r.fds > 0 && (promo == null || r.fds < promo)) { promo = r.fds; finSerie = true; }
+    if (!(r.base > 0 && promo > 0 && promo < r.base)) { sansPromo += 1; continue; }
+    const ref = (r.ref || '').replace(/\s+/g, '');
+    const nom = [r.marque, r.nom].filter(Boolean).join(' ').trim();
+    if (!nom && !ref) continue;
+    const p = {
+      ref,
+      name: nom || ref,
+      price: promo,
+      old_price: r.base,
+      discount_pct: Math.round((1 - promo / r.base) * 100),
+      ends: r.fin ? dateIso(r.fin, annee) : null,
+    };
+    if (finSerie) p.fin_serie = true;
+    promos.push(p);
+  }
+  return { promos, lignes: lignesLogiques.length, sansPromo, colonnes: colonnesVues, mode: modeLibre ? 'libre' : 'colonnes' };
 }
 
 // CSV / texte tabulé -> même format de lignes (x = numéro de colonne)
