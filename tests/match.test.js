@@ -68,3 +68,13 @@ test('import manuel de promos', () => {
   assert.equal(p[0].discount_pct, 17);
   assert.equal(p[0].ends, '2026-12-31');
 });
+
+import { lignesPromosClaude } from '../js/match.js';
+test('lecture des lignes de promos renvoyées par Claude', () => {
+  const p = lignesPromosClaude('FIN: 31/12/2026\nREF | DÉSIGNATION | PRIX\nREF00012 | Auvent | 749,00 | 899,00 | - | -\n- | Cale Level Up | 19,90 | 24,90 | 20 | 15/12\nAUCUNE', 2026);
+  assert.equal(p.length, 2);
+  assert.equal(p[0].ref, 'REF00012');
+  assert.equal(p[0].ends, '2026-12-31');
+  assert.equal(p[1].ref, '');
+  assert.equal(p[1].ends, '2026-12-15');
+});

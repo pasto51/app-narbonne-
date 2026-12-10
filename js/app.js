@@ -43,12 +43,13 @@ let CLIENTS = [];
 let photosEnAttente = []; // {blob, url}
 
 async function chargerPromos() {
-  const [{ promos: auto, maj }, manuelles] = await Promise.all([S.promosAuto(), S.promosManuelles()]);
+  const [{ promos: auto, maj }, manuelles, pdf, infoPdf] = await Promise.all([S.promosAuto(), S.promosManuelles(), S.promosPdf(), S.infoPromosPdf()]);
   MAJ_PROMOS = maj;
   const parId = new Map();
-  for (const p of [...auto, ...manuelles]) parId.set(idPromo(p), p);
+  for (const p of [...auto, ...pdf, ...manuelles]) parId.set(idPromo(p), p);
   PROMOS = [...parId.values()];
   $('#etat-promos').textContent = `${PROMOS.length} promos`
+    + (infoPdf?.date ? ` · PDF du ${dateFr(infoPdf.date)}` : '')
     + (maj ? ` · site lu le ${dateFr(maj)}` : '')
     + (manuelles.length ? ` · ${manuelles.length} saisies à la main` : '')
     + (S.mode === 'cloud' ? ' · ☁️ synchronisé' : '');
@@ -404,65 +405,120 @@ function rendrePromos() {
 }
 $('#recherche-promo').addEventListener('input', rendrePromos);
 
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+// Découpe un texte de page trop long en morceaux d'environ `taille` caractères, sur des fins de ligne.
+function decouper(texte, taille = 5000) {
+  if (texte.length <= taille) return [texte];
+  const out = []; let cur = '';
+  for (const l of texte.split('\n')) {
+    if (cur.length + l.length > taille && cur) { out.push(cur); cur = ''; }
+    cur += `${l}\n`;
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+}
+
 async function importerPromosFichiers(fichiers) {
   const etat = $('#import-promos-etat');
+  fichiers = fichiers.filter((f) => estPdf(f) || f.type.startsWith('image/') || /\.(txt|csv)$/i.test(f.name));
+  if (!fichiers.length) { etat.textContent = 'Choisis un fichier PDF (ou une photo du catalogue).'; return; }
   if (!S.lecteurPromos) {
-    // Hors claude.ai : on extrait le texte pour le compléter à la main.
     let t = '';
-    for (const f of fichiers.filter(estPdf)) t += (await ouvrirPdf(f)).textes.join('\n');
+    for (const f of fichiers.filter(estPdf)) t += (await ouvrirPdf(f, 150)).textes.join('\n');
     $('#promos-texte').value = t;
     $('#promos-texte').closest('details').open = true;
-    toast('Texte extrait : mets-le au format REF ; Nom ; prix ; ancien prix');
+    etat.textContent = 'Lecture automatique indisponible ici : texte extrait ci-dessous, à mettre au format REF ; Nom ; prix ; ancien prix.';
     return;
   }
   const annee = new Date().getFullYear();
-  const trouvees = [];
-  const lots = []; // morceaux à faire lire : {texte} ou {images}
-  const maxImg = Math.max(1, Math.min(await S.maxImages(), 3));
+  const taches = []; // { texte } ou { page, pdf } ou { image }
+  etat.textContent = '⏳ Ouverture du fichier…';
   try {
-    etat.textContent = '⏳ Ouverture du fichier…';
     for (const f of fichiers) {
       if (estPdf(f)) {
-        const pdf = await ouvrirPdf(f, 80);
-        if (pdf.texteUtile) {
-          for (let i = 0; i < pdf.nb; i += 4) lots.push({ texte: pdf.textes.slice(i, i + 4).join('\n\n') });
-        } else {
-          for (let i = 1; i <= pdf.nb; i += maxImg) {
-            lots.push({ pages: Array.from({ length: Math.min(maxImg, pdf.nb - i + 1) }, (_, k) => i + k), pdf });
-          }
-        }
-      } else if (f.type.startsWith('image/')) lots.push({ images: [await compresser(f, 2000)] });
-    }
-    for (let i = 0; i < lots.length; i++) {
-      etat.textContent = `⏳ Claude lit les promos… ${i + 1}/${lots.length} (${trouvees.length} trouvées)`;
-      const l = lots[i];
-      const images = l.images || (l.pages ? await Promise.all(l.pages.map((n) => l.pdf.image(n, 1800))) : []);
-      try { trouvees.push(...await S.lecteurPromos({ texte: l.texte || '', images, annee })); } catch (err) {
-        console.error(err);
-        if (err?.code === 'not_granted') throw err;
-      }
+        const pdf = await ouvrirPdf(f, 150);
+        pdf.textes.forEach((t, k) => {
+          if (t.replace(/\s/g, '').length > 40) decouper(t).forEach((m) => taches.push({ texte: m, nom: `p.${k + 1}` }));
+          else taches.push({ page: k + 1, pdf, nom: `p.${k + 1}` }); // page scannée ou image
+        });
+        if (pdf.total > pdf.nb) toast(`Seules les ${pdf.nb} premières pages sont lues`);
+      } else if (/\.(txt|csv)$/i.test(f.name)) {
+        decouper(await f.text()).forEach((m) => taches.push({ texte: m, nom: f.name }));
+      } else taches.push({ image: await compresser(f, 2000), nom: f.name });
     }
   } catch (err) {
     console.error(err);
-    etat.textContent = 'Lecture impossible. Réessaie, ou colle les promos à la main.';
+    etat.textContent = `Impossible d'ouvrir le fichier (${err?.message || err}). Est-ce bien un PDF ?`;
     return;
   }
+
+  const trouvees = [];
+  const echecs = [];
+  let faites = 0; let total = taches.length; let stop = null;
+  const lire = async (t, essai = 0) => {
+    try {
+      const images = t.image ? [t.image] : t.page ? [await t.pdf.image(t.page, 1600)] : [];
+      const r = await S.lecteurPromos({ texte: t.texte || '', images, annee });
+      if (r.coupe && t.texte && t.texte.length > 800 && essai < 3) {
+        // Réponse coupée : on relit la page en deux moitiés.
+        const lignes = t.texte.split('\n'); const mi = Math.ceil(lignes.length / 2);
+        total += 1;
+        await lire({ ...t, texte: lignes.slice(0, mi).join('\n') }, essai + 1);
+        await lire({ ...t, texte: lignes.slice(mi).join('\n') }, essai + 1);
+        return;
+      }
+      trouvees.push(...(r.coupe ? r.promos.slice(0, -1) : r.promos));
+    } catch (err) {
+      console.error(err);
+      const code = err?.code || '';
+      if (code === 'not_granted') { stop = 'Claude n’est pas autorisé : recharge la page et clique « Autoriser ».'; return; }
+      if (code === 'rate_limited' && essai < 2) { await pause(15000); return lire(t, essai + 1); }
+      if (code === 'no_images') { echecs.push(`${t.nom} (page scannée : lecture d'image indisponible)`); return; }
+      echecs.push(`${t.nom}${code ? ` (${code})` : ''}`);
+    } finally {
+      faites += 1;
+      if (!stop) etat.textContent = `⏳ Claude lit les promos… ${Math.min(faites, total)}/${total} morceaux · ${trouvees.length} promos trouvées`;
+    }
+  };
+  // 3 lectures en parallèle
+  let k = 0;
+  await Promise.all([0, 1, 2].map(async () => { while (k < taches.length && !stop) await lire(taches[k++]); }));
+  if (stop) { etat.textContent = stop; return; }
+
   const parId = new Map();
-  for (const p of trouvees) parId.set(idPromo(p), { ...p, discount_pct: p.discount_pct || remise(p) || null, source: 'pdf', fichier: fichiers[0]?.name || '' });
+  for (const p of trouvees) parId.set(idPromo(p), { ...p, source: 'pdf' });
   const nouvelles = [...parId.values()];
-  if (!nouvelles.length) { etat.textContent = 'Aucune promo trouvée dans ce fichier.'; return; }
-  const actuelles = await S.promosManuelles();
-  const choix = actuelles.some((p) => p.source === 'pdf')
-    ? await choisir(`${nouvelles.length} promos lues. Les promos du PDF précédent :`, [
+  if (!nouvelles.length) {
+    etat.textContent = echecs.length
+      ? `Échec de lecture (${echecs.slice(0, 5).join(', ')}). Réessaie dans une minute.`
+      : 'Aucune promo trouvée dans ce fichier. Est-ce bien la liste des promos ?';
+    return;
+  }
+  const actuelles = await S.promosPdf();
+  const choix = actuelles.length
+    ? await choisir(`${nouvelles.length} promos lues. Et les ${actuelles.length} promos du PDF précédent ?`, [
       { label: 'Remplacer (nouveau mois)', value: 'remplacer', cls: 'ok' },
       { label: 'Garder et ajouter', value: 'ajouter' },
     ])
     : 'ajouter';
   if (!choix) { etat.textContent = 'Import annulé.'; return; }
-  const base = choix === 'remplacer' ? actuelles.filter((p) => p.source !== 'pdf') : actuelles;
-  await S.ecrirePromosManuelles([...base, ...nouvelles]);
+  const fusion = new Map();
+  for (const p of [...(choix === 'remplacer' ? [] : actuelles), ...nouvelles]) fusion.set(idPromo(p), p);
+  try {
+    etat.textContent = '⏳ Enregistrement…';
+    await S.ecrirePromosPdf([...fusion.values()], { fichier: fichiers.map((f) => f.name).join(', '), date: new Date().toISOString() });
+    // anciennes promos PDF rangées avec les saisies manuelles (versions précédentes de l'appli)
+    const man = await S.promosManuelles();
+    if (man.some((p) => p.source === 'pdf')) await S.ecrirePromosManuelles(man.filter((p) => p.source !== 'pdf'));
+  } catch (err) {
+    console.error(err);
+    etat.textContent = `Enregistrement impossible (${err?.code || err?.message || 'erreur'}).`;
+    return;
+  }
   await chargerPromos(); rendrePromos();
-  etat.textContent = `✅ ${nouvelles.length} promos importées (${nouvelles.filter((p) => p.ref).length} avec référence). Vérifie-les ci-dessous.`;
+  etat.textContent = `✅ ${nouvelles.length} promos importées (${nouvelles.filter((p) => p.ref).length} avec référence)`
+    + (echecs.length ? ` · ${echecs.length} morceau(x) illisible(s) : ${echecs.slice(0, 4).join(', ')}` : '') + '. Vérifie-les ci-dessous.';
   const n = aRappeler(CLIENTS, PROMOS).length;
   if (n) toast(`🔥 ${n} client(s) à rappeler !`);
 }
@@ -478,8 +534,9 @@ $('#b-import-promos').addEventListener('click', async () => {
   toast(`${nouvelles.length} promo(s) ajoutée(s)`);
 });
 $('#b-vider-manuelles').addEventListener('click', async () => {
-  if (!(await confirmer('Effacer toutes les promos saisies à la main ?'))) return;
+  if (!(await confirmer('Effacer toutes les promos importées (PDF et saisies à la main) ?'))) return;
   await S.ecrirePromosManuelles([]);
+  await S.ecrirePromosPdf([], { fichier: '', date: null });
   await chargerPromos(); rendrePromos();
 });
 

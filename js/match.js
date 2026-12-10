@@ -148,3 +148,41 @@ export function parserPromosTexte(texte) {
     })
     .filter((p) => p.name);
 }
+
+// Réponse de Claude pour un catalogue : une promo par ligne
+// "REF | Nom | prix | ancien prix | remise % | fin AAAA-MM-JJ", éventuellement précédée de "FIN: AAAA-MM-JJ".
+// Tolère une réponse coupée : on garde toutes les lignes complètes.
+export function lignesPromosClaude(texte, annee = new Date().getFullYear()) {
+  const num = (v) => {
+    const t = String(v ?? '').replace(/\s/g, '').replace(/[^\d,.-]/g, '').replace(',', '.');
+    const n = parseFloat(t);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const date = (v) => {
+    const t = String(v ?? '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    const m = t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
+    if (!m) return null;
+    const a = m[3] ? (m[3].length === 2 ? `20${m[3]}` : m[3]) : String(annee);
+    return `${a}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  };
+  let finGlobale = null;
+  const out = [];
+  for (const brut of String(texte).split(/\r?\n/)) {
+    const l = brut.trim().replace(/^[-*•]\s*/, '');
+    const f = l.match(/^FIN\s*:\s*(\S+)/i);
+    if (f) { finGlobale = date(f[1]); continue; }
+    if (!l.includes('|')) continue;
+    const c = l.split('|').map((x) => x.trim());
+    if (c.length < 3 || /^r[ée]f(\.|[ée]rence)?$/i.test(c[0]) || /^-+$/.test(c[0])) continue;
+    const ref = /^(null|-|—|)$/i.test(c[0]) ? '' : c[0];
+    const nom = c[1];
+    const prix = num(c[2]);
+    if (!nom || prix == null) continue; // ligne incomplète (réponse coupée)
+    const p = { ref, name: nom, price: prix, old_price: num(c[3]), discount_pct: num(c[4]), ends: date(c[5]) };
+    if (p.old_price && p.old_price <= p.price) p.old_price = null;
+    if (!p.discount_pct) p.discount_pct = remise(p) || null;
+    out.push(p);
+  }
+  return out.map((p) => ({ ...p, ends: p.ends || finGlobale }));
+}

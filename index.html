@@ -70,7 +70,7 @@
     <section id="v-promos" class="vue">
       <label class="photo-btn depot" id="depot-promos">📄 Importer le PDF des promos du mois
         <span class="aide">sur PC : glisse le PDF ici · Claude lit les références et les prix</span>
-        <input id="in-promos-pdf" type="file" accept="application/pdf,.pdf,image/*" multiple hidden>
+        <input id="in-promos-pdf" type="file" accept="application/pdf,.pdf,image/*,.txt,.csv,text/plain,text/csv" multiple hidden>
       </label>
       <div id="import-promos-etat" class="aide"></div>
       <input id="recherche-promo" type="search" placeholder="Rechercher une promo, une référence…">
@@ -80,7 +80,7 @@
         <p class="aide">Une promo par ligne : <code>REF ; Nom ; prix ; ancien prix ; % ; fin AAAA-MM-JJ</code></p>
         <textarea id="promos-texte" rows="5" placeholder="412563 ; Auvent Fiamma F45s 3m ; 749 ; 899 ; ; 2026-12-31"></textarea>
         <button id="b-import-promos" class="secondaire">Importer ces promos</button>
-        <button id="b-vider-manuelles" class="lien">Effacer les promos saisies à la main</button>
+        <button id="b-vider-manuelles" class="lien">Effacer toutes les promos importées</button>
       </details>
       <details class="bloc" id="bloc-sauvegarde">
         <summary>Sauvegarde</summary>

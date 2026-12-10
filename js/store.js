@@ -3,6 +3,8 @@
 //              lecture du devis par Claude (sample).
 // - "local"  : ouverte ailleurs (GitHub Pages, fichier) -> IndexedDB du navigateur.
 
+import { lignesPromosClaude } from './match.js';
+
 const LOT = 150; // promos par document dans la base cloud
 
 const sur = (id) => String(id).trim().replace(/[^A-Za-z0-9_\-~:@+]/g, '_').slice(0, 120) || '_';
@@ -55,6 +57,9 @@ function storeLocal() {
     },
     promosManuelles: async () => (await get('meta', 'promosManuelles')) || [],
     ecrirePromosManuelles: (l) => put('meta', l, 'promosManuelles'),
+    promosPdf: async () => (await get('meta', 'promosPdf'))?.items || [],
+    infoPromosPdf: async () => (await get('meta', 'promosPdf'))?.info || null,
+    ecrirePromosPdf: (items, info) => put('meta', { items, info }, 'promosPdf'),
     async ajouterPhoto(blob) {
       const dataUrl = await new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(blob); });
       const id = `ph-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -119,6 +124,24 @@ function storeCloud(db, assets, sample) {
       return s.exists ? structuredClone(s.data().items || []) : [];
     },
     ecrirePromosManuelles: (items) => db.doc('meta/manuelles').set({ items }),
+    async promosPdf() {
+      const s = await db.collection('promospdf').get();
+      return structuredClone(s.docs.flatMap((d) => d.data().items || []));
+    },
+    async infoPromosPdf() {
+      const s = await db.doc('meta/promospdf').get();
+      return s.exists ? structuredClone(s.data()) : null;
+    },
+    async ecrirePromosPdf(items, info) {
+      const avant = await db.collection('promospdf').get();
+      const n = Math.ceil(items.length / LOT);
+      for (let k = 0; k < n; k++) await db.doc(`promospdf/lot-${String(k).padStart(3, '0')}`).set({ items: items.slice(k * LOT, (k + 1) * LOT) });
+      for (const d of avant.docs) {
+        const k = parseInt(d.id.replace('lot-', ''), 10);
+        if (!(k < n)) await db.doc(`promospdf/${d.id}`).delete();
+      }
+      await db.doc('meta/promospdf').set({ ...info, n: items.length });
+    },
     async ajouterPhoto(blob) {
       if (!assets) throw new Error('photos indisponibles');
       const a = await assets.upload(blob);
@@ -164,22 +187,22 @@ ${texte ? `\nTEXTE DU DEVIS :\n${texte.slice(0, 30000)}` : ''}`;
 
 // Lit un morceau de catalogue / liste de promos et renvoie les articles en promo.
 function lecteurPromosClaude(sample) {
+  // Renvoie { promos, coupe } : coupe = la réponse a été tronquée (morceau trop gros).
   return async ({ images = [], texte = '', annee }) => {
     const max = images.length ? await maxImages(sample) : 0;
-    const consigne = `Voici ${texte ? 'le texte extrait d’' : ''}une partie du document des promotions du mois du magasin Narbonne Accessoires (accessoires de camping-car).
-Liste TOUS les articles en promotion. Réponds UNIQUEMENT en JSON, sans texte autour :
-{"fin_validite": "AAAA-MM-JJ ou null (date de fin de l'opération si indiquée)",
- "promos": [{"ref": "référence article ou null", "nom": "désignation complète avec la marque", "prix": nombre (prix promo TTC), "ancien_prix": nombre ou null, "remise_pct": nombre ou null, "fin": "AAAA-MM-JJ ou null"}]}
-Si l'année n'est pas écrite, prends ${annee}. N'invente aucun prix ni aucune référence : mets null si absent.
-${texte ? `\nTEXTE :\n${texte.slice(0, 40000)}` : ''}`;
-    const r = await sample.json(consigne, images.length && max ? { images: images.slice(0, max), modelTier: 'default' } : { modelTier: 'default' });
-    const fin = r?.fin_validite || null;
-    return (r?.promos || []).filter((p) => p && p.nom).map((p) => ({
-      ref: p.ref || '', name: p.nom, price: typeof p.prix === 'number' ? p.prix : null,
-      old_price: typeof p.ancien_prix === 'number' ? p.ancien_prix : null,
-      discount_pct: typeof p.remise_pct === 'number' ? Math.abs(p.remise_pct) : null,
-      ends: p.fin || fin,
-    }));
+    if (images.length && !max) throw Object.assign(new Error('images refusées'), { code: 'no_images' });
+    const consigne = `Voici ${texte ? 'le texte extrait d’' : ''}une page du document des promotions du mois du magasin Narbonne Accessoires (accessoires de camping-car).
+Liste TOUS les articles en promotion de cette page, un par ligne, au format exact :
+REF | DÉSIGNATION | PRIX PROMO | ANCIEN PRIX | REMISE % | FIN
+- REF : la référence article telle qu'écrite, ou - si absente
+- DÉSIGNATION : le libellé complet avec la marque
+- PRIX en nombres TTC (ex. 749,00), - si absent
+- FIN : date de fin AAAA-MM-JJ si indiquée pour l'article, sinon -
+Si une date de fin vaut pour toute l'opération, écris d'abord une ligne : FIN: AAAA-MM-JJ
+Si l'année n'est pas écrite, prends ${annee}. N'invente rien. Aucun autre texte, pas de titre, pas de tableau Markdown.
+Si la page ne contient aucune promo, réponds : AUCUNE${texte ? `\n\nTEXTE DE LA PAGE :\n${texte}` : ''}`;
+    const r = await sample(consigne, images.length ? { images: images.slice(0, max), modelTier: 'default' } : { modelTier: 'default' });
+    return { promos: lignesPromosClaude(r?.text || '', annee), coupe: !!r?.truncated };
   };
 }
 
