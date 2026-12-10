@@ -23,7 +23,15 @@ export function installerCompat(g = globalThis) {
     g.ReadableStream.prototype[Symbol.asyncIterator] = iter;
     if (!g.ReadableStream.prototype.values) g.ReadableStream.prototype.values = iter;
   }
-  // Safari < 18
+  // Chrome < 98
+  if (typeof g.structuredClone !== 'function') {
+    g.structuredClone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+  }
+  // Chrome < 92
+  if (!Array.prototype.at) {
+    Object.defineProperty(Array.prototype, 'at', { configurable: true, writable: true, value(i) { i = Math.trunc(i) || 0; return this[i < 0 ? this.length + i : i]; } });
+  }
+  // Safari < 18, Chrome < 126
   if (g.URL && !g.URL.parse) {
     g.URL.parse = function parse(u, base) { try { return new g.URL(u, base); } catch { return null; } };
   }

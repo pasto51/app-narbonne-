@@ -14,7 +14,7 @@ function workerAvecCompat(base, v) {
 function pdfjs() {
   // Fichiers en .js (et non .mjs) : servis comme du JavaScript partout, claude.ai compris.
   const base = new URL('js/vendor/', document.baseURI).href;
-  const v = '?v=12';
+  const v = '?v=13';
   libP ??= import(`${base}pdf.min.js${v}`).then((m) => {
     m.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.js${v}`;
     const w = workerAvecCompat(base, v);

@@ -1,11 +1,11 @@
-import './compat.js?v=12';
+import './compat.js?v=13';
 import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
-} from './match.js?v=12';
-import { ouvrirStore } from './store.js?v=12';
-import { estPdf, ouvrirPdf } from './pdf.js?v=12';
+} from './match.js?v=13';
+import { ouvrirStore } from './store.js?v=13';
+import { estPdf, ouvrirPdf } from './pdf.js?v=13';
 
-const VERSION = '12 · 10/12 14:25';
+const VERSION = '13 · 10/12 14:27';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -598,7 +598,9 @@ window.addEventListener('unhandledrejection', (e) => toast(`Erreur : ${String(e.
 
 // ---------- Démarrage ----------
 reinitDevis();
-$('#version').textContent = `Version ${VERSION}`;
+const nav = (navigator.userAgent.match(/(Edg|OPR|Chrome|Firefox|Version)\/(\d+)/) || []);
+const nomNav = { Edg: 'Edge', OPR: 'Opera', Version: /Safari/.test(navigator.userAgent) ? 'Safari' : 'navigateur' }[nav[1]] || nav[1] || 'navigateur';
+$('#version').textContent = `Version ${VERSION} · ${nomNav} ${nav[2] || ''}`;
 $('#etat-promos').textContent = 'Connexion…';
 (async () => {
   S = await ouvrirStore();
