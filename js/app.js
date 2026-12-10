@@ -346,7 +346,7 @@ async function ouvrirFiche(numero) {
       <label>Statut<select id="fc-statut">
         ${['en cours', 'vendu', 'perdu'].map((v) => `<option ${v === c.statut ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
     ${fichiers.some((f) => f.url) ? `<h2>Devis</h2><div class="photos">${fichiers.filter((f) => f.url).map((f) => (f.type === 'pdf'
-    ? `<a class="fichier-pdf" href="${esc(f.url)}" target="_blank" rel="noopener" download="${esc(f.nom || 'devis.pdf')}">📄<br>${esc((f.nom || 'devis.pdf').slice(0, 24))}</a>`
+    ? `<a class="fichier-pdf" href="${esc(f.url)}" target="_blank" rel="noopener">📄<br>${esc((f.nom || 'devis.pdf').slice(0, 24))}</a>`
     : `<img src="${esc(f.url)}" alt="devis">`)).join('')}</div>` : ''}
     ${(c.devis || []).filter((d) => d.note).map((d) => `<div class="histo">${dateFr(d.date)} – ${esc(d.note)}</div>`).join('')}
     <h2>Produits suivis</h2><div id="fc-interets"></div>
