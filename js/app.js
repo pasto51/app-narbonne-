@@ -1,10 +1,10 @@
 import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
-} from './match.js?v=9';
-import { ouvrirStore } from './store.js?v=9';
-import { estPdf, ouvrirPdf } from './pdf.js?v=9';
+} from './match.js?v=10';
+import { ouvrirStore } from './store.js?v=10';
+import { estPdf, ouvrirPdf } from './pdf.js?v=10';
 
-const VERSION = '9 · 10/12 14:16';
+const VERSION = '10 · 10/12 14:22';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -197,15 +197,27 @@ async function ajouterFichiersDevis(fichiers) {
   $('#b-ocr').hidden = !lisibles.length;
   if (lisibles.length && (S.lecteurDevis || lisibles.some((p) => p.type === 'pdf'))) lireDevis();
 }
-$('#in-photo').addEventListener('change', async (e) => { await ajouterFichiersDevis([...e.target.files]); e.target.value = ''; });
+$('#in-photo').addEventListener('change', async (e) => {
+  const f = [...e.target.files]; e.target.value = '';
+  if (!f.length) { toast(AUCUN_FICHIER); return; }
+  toast(`Reçu : ${f.map(descr).join(', ')}`);
+  await ajouterFichiersDevis(f);
+});
 
 // Glisser-déposer (PC)
-function zoneDepot(el, action) {
+const AUCUN_FICHIER = 'Aucun fichier reçu. Si tu glisses depuis un mail : enregistre d’abord le PDF (sur le bureau), puis glisse-le ici ou clique pour le choisir.';
+function zoneDepot(el, action, etat) {
   el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('survol'); });
   el.addEventListener('dragleave', () => el.classList.remove('survol'));
-  el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('survol'); action([...e.dataTransfer.files]); });
+  el.addEventListener('drop', (e) => {
+    e.preventDefault(); el.classList.remove('survol');
+    const f = [...(e.dataTransfer?.files || [])];
+    if (!f.length) { etat ? (etat().textContent = AUCUN_FICHIER) : toast(AUCUN_FICHIER); return; }
+    action(f);
+  });
 }
-zoneDepot($('#depot-devis'), ajouterFichiersDevis);
+const descr = (f) => `${f.name || 'fichier'} (${Math.max(1, Math.round((f.size || 0) / 1024))} Ko)`;
+zoneDepot($('#depot-devis'), async (f) => { toast(`Reçu : ${f.map(descr).join(', ')}`); await ajouterFichiersDevis(f); });
 
 // Texte des PDF + images (photos, ou pages de PDF scannés) à faire lire.
 async function contenuALire(max = 4) {
@@ -429,8 +441,11 @@ function decouper(texte, taille = 5000) {
 
 async function importerPromosFichiers(fichiers) {
   const etat = $('#import-promos-etat');
+  const recus = fichiers;
   fichiers = fichiers.filter((f) => estPdf(f) || f.type.startsWith('image/') || /\.(txt|csv)$/i.test(f.name));
-  if (!fichiers.length) { etat.textContent = 'Choisis un fichier PDF (ou une photo du catalogue).'; return; }
+  if (!fichiers.length) { etat.textContent = `Fichier non pris en charge : ${recus.map(descr).join(', ')}. Choisis un PDF (ou une photo du catalogue).`; return; }
+  etat.textContent = `📄 Reçu : ${fichiers.map(descr).join(', ')}`;
+  await pause(300);
   if (!S.lecteurPromos) {
     let t = '';
     for (const f of fichiers.filter(estPdf)) t += (await ouvrirPdf(f, 150)).textes.join('\n');
@@ -457,7 +472,7 @@ async function importerPromosFichiers(fichiers) {
     }
   } catch (err) {
     console.error(err);
-    etat.textContent = `Impossible d'ouvrir le fichier (${err?.message || err}). Est-ce bien un PDF ?`;
+    etat.textContent = `Impossible d'ouvrir le fichier ${fichiers.map(descr).join(', ')} : ${err?.message || err}`;
     return;
   }
 
@@ -530,8 +545,12 @@ async function importerPromosFichiers(fichiers) {
   const n = aRappeler(CLIENTS, PROMOS).length;
   if (n) toast(`🔥 ${n} client(s) à rappeler !`);
 }
-$('#in-promos-pdf').addEventListener('change', async (e) => { const f = [...e.target.files]; e.target.value = ''; await importerPromosFichiers(f); });
-zoneDepot($('#depot-promos'), importerPromosFichiers);
+$('#in-promos-pdf').addEventListener('change', async (e) => {
+  const f = [...e.target.files]; e.target.value = '';
+  if (!f.length) { $('#import-promos-etat').textContent = AUCUN_FICHIER; return; }
+  await importerPromosFichiers(f);
+});
+zoneDepot($('#depot-promos'), importerPromosFichiers, () => $('#import-promos-etat'));
 
 $('#b-import-promos').addEventListener('click', async () => {
   const nouvelles = parserPromosTexte($('#promos-texte').value);
@@ -566,6 +585,10 @@ $('#in-import').addEventListener('change', async (e) => {
   } catch { toast('Fichier invalide'); }
   e.target.value = '';
 });
+
+// ---------- Erreurs inattendues : on les affiche pour pouvoir les signaler ----------
+window.addEventListener('error', (e) => toast(`Erreur : ${String(e.message || e.error || '').slice(0, 120)}`));
+window.addEventListener('unhandledrejection', (e) => toast(`Erreur : ${String(e.reason?.message || e.reason || '').slice(0, 120)}`));
 
 // ---------- Démarrage ----------
 reinitDevis();

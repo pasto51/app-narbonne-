@@ -3,8 +3,8 @@ let libP;
 function pdfjs() {
   // Fichiers en .js (et non .mjs) : servis comme du JavaScript partout, claude.ai compris.
   const base = new URL('js/vendor/', document.baseURI).href;
-  libP ??= import(`${base}pdf.min.js?v=9`).then((m) => {
-    m.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.js?v=9`;
+  libP ??= import(`${base}pdf.min.js?v=10`).then((m) => {
+    m.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.js?v=10`;
     return m;
   }).catch((e) => { libP = null; throw new Error(`lecteur PDF non chargé : ${e?.message || e}`); });
   return libP;
