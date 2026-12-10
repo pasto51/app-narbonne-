@@ -1,10 +1,24 @@
 // Lecture des PDF (devis, catalogues promo) avec pdf.js, embarqué dans js/vendor.
 let libP;
+
+// Lance le worker pdf.js avec les rustines de compatibilité chargées avant lui.
+function workerAvecCompat(base, v) {
+  try {
+    // Les imports s'exécutent dans l'ordre : d'abord les rustines, ensuite pdf.js.
+    const compat = new URL(`js/compat.js${v}`, document.baseURI).href;
+    const src = `import ${JSON.stringify(compat)};\nimport ${JSON.stringify(`${base}pdf.worker.min.js${v}`)};\n`;
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    return new Worker(url, { type: 'module' });
+  } catch { return null; }
+}
 function pdfjs() {
   // Fichiers en .js (et non .mjs) : servis comme du JavaScript partout, claude.ai compris.
   const base = new URL('js/vendor/', document.baseURI).href;
-  libP ??= import(`${base}pdf.min.js?v=11`).then((m) => {
-    m.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.js?v=11`;
+  const v = '?v=12';
+  libP ??= import(`${base}pdf.min.js${v}`).then((m) => {
+    m.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.js${v}`;
+    const w = workerAvecCompat(base, v);
+    if (w) m.GlobalWorkerOptions.workerPort = w;
     return m;
   }).catch((e) => { libP = null; throw new Error(`lecteur PDF non chargé : ${e?.message || e}`); });
   return libP;
@@ -15,11 +29,16 @@ export const estPdf = (f) => f && (f.type === 'application/pdf' || /\.pdf$/i.tes
 /** Ouvre un PDF et renvoie { nb, textes[], image(n) } — textes[i] = texte de la page i+1, lignes reconstituées. */
 export async function ouvrirPdf(blob, maxPages = 60) {
   const lib = await pdfjs();
-  const doc = await lib.getDocument({
+  const tache = lib.getDocument({
     data: new Uint8Array(await blob.arrayBuffer()),
     isEvalSupported: false,
     useSystemFonts: true,
-  }).promise;
+  });
+  let minuterie;
+  const doc = await Promise.race([
+    tache.promise,
+    new Promise((_, ko) => { minuterie = setTimeout(() => ko(new Error('le lecteur PDF ne répond pas (30 s)')), 30000); }),
+  ]).finally(() => clearTimeout(minuterie));
   const nb = Math.min(doc.numPages, maxPages);
   const textes = [];
   for (let i = 1; i <= nb; i++) {

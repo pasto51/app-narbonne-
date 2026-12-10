@@ -11,6 +11,7 @@ quand = datetime.datetime.now(ZoneInfo('Europe/Paris')).strftime('%d/%m %H:%M')
 for f in fichiers:
     s = f.read_text()
     s2 = re.sub(r"(\.(?:js|css))\?v=\d+", rf"\1?v={v}", s)
+    s2 = re.sub(r"'\?v=\d+'", f"'?v={v}'", s2)
     s2 = re.sub(r"VERSION = '[^']*'", f"VERSION = '{v} · {quand}'", s2)
     if s2 != s:
         f.write_text(s2)

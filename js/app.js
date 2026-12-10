@@ -1,19 +1,11 @@
+import './compat.js?v=12';
 import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
-} from './match.js?v=11';
-import { ouvrirStore } from './store.js?v=11';
-import { estPdf, ouvrirPdf } from './pdf.js?v=11';
+} from './match.js?v=12';
+import { ouvrirStore } from './store.js?v=12';
+import { estPdf, ouvrirPdf } from './pdf.js?v=12';
 
-// Navigateurs un peu anciens (iPhone avant iOS 17.4, Chrome avant 119) : fonction manquante utilisée par le lecteur PDF.
-if (!Promise.withResolvers) {
-  Promise.withResolvers = function withResolvers() {
-    let resolve; let reject;
-    const promise = new this((a, b) => { resolve = a; reject = b; });
-    return { promise, resolve, reject };
-  };
-}
-
-const VERSION = '11 · 10/12 14:23';
+const VERSION = '12 · 10/12 14:25';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
