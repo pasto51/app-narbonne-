@@ -42,6 +42,8 @@ export function forceLien(interet, promo) {
   const ri = normRef(interet.ref);
   const rp = normRef(promo.ref);
   if (ri && rp && ri === rp) return { force: 1, type: 'référence' };
+  // Réf. précise connue des deux côtés mais différente : autre produit (ex. glacière CFF 45 ≠ CFF 35).
+  if (ri && rp) return { force: 0, type: null };
 
   const mi = interet.mots ? motsCles(interet.mots) : motsCles(interet.produit);
   if (!mi.length) return { force: 0, type: null };

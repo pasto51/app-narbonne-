@@ -78,3 +78,10 @@ test('lecture des lignes de promos renvoyées par Claude', () => {
   assert.equal(p[1].ref, '');
   assert.equal(p[1].ends, '2026-12-15');
 });
+
+test('réf. saisie : pas de lien par mots-clés vers un autre produit référencé', () => {
+  const it = { produit: 'Glacière CFF 35', ref: '522296' };
+  assert.equal(forceLien(it, { ref: '522297', name: 'Dometic GLACIERE CFF 45' }).force, 0);
+  assert.equal(forceLien(it, { ref: '522296', name: 'Dometic GLACIERE CFF 35' }).force, 1);
+  assert.ok(forceLien(it, { name: 'Glacière CFF 35 Dometic' }).force > 0); // promo sans réf : mots-clés
+});

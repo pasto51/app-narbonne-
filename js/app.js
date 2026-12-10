@@ -1,13 +1,13 @@
-import './compat.js?v=20';
+import './compat.js?v=21';
 import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
-} from './match.js?v=20';
-import { ouvrirStore } from './store.js?v=20';
-import { estPdf, ouvrirPdf } from './pdf.js?v=20';
-import { analyserTableau, lignesDepuisCsv } from './tableau.js?v=20';
-import { lireDevisLocal } from './devis.js?v=20';
+} from './match.js?v=21';
+import { ouvrirStore } from './store.js?v=21';
+import { estPdf, ouvrirPdf } from './pdf.js?v=21';
+import { analyserTableau, lignesDepuisCsv } from './tableau.js?v=21';
+import { lireDevisLocal } from './devis.js?v=21';
 
-const VERSION = '20 · 10/12 15:47';
+const VERSION = '21 · 10/12 15:52';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
