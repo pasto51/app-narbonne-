@@ -176,19 +176,24 @@ async function compresser(fichier, max = 1600) {
 async function ajouterFichiersDevis(fichiers) {
   for (const f of fichiers) {
     if (estPdf(f)) {
-      try {
-        const pdf = await ouvrirPdf(f, 10);
-        const apercu = await pdf.image(1, 300);
-        photosEnAttente.push({ blob: f, type: 'pdf', nom: f.name, pdf, url: URL.createObjectURL(apercu) });
-      } catch (err) { console.error(err); toast(`PDF illisible : ${f.name}`); }
+      let pdf = null; let url = '';
+      try { pdf = await ouvrirPdf(f, 10); } catch (err) {
+        console.error(err);
+        toast(`Lecture auto impossible (${String(err?.message || err).slice(0, 80)}) – PDF gardé, saisis les produits à la main`);
+      }
+      try { if (pdf) url = URL.createObjectURL(await pdf.image(1, 300)); } catch (err) { console.error(err); }
+      photosEnAttente.push({ blob: f, type: 'pdf', nom: f.name, pdf, url });
     } else if (f.type.startsWith('image/')) {
       const blob = await compresser(f);
       photosEnAttente.push({ blob, type: 'image', url: URL.createObjectURL(blob) });
     }
   }
-  $('#apercu-photos').innerHTML = photosEnAttente.map((p) => `<img src="${p.url}" alt="devis" title="${esc(p.nom || '')}">`).join('');
-  $('#b-ocr').hidden = !photosEnAttente.length;
-  if (photosEnAttente.length && (S.lecteurDevis || photosEnAttente.some((p) => p.type === 'pdf'))) lireDevis();
+  $('#apercu-photos').innerHTML = photosEnAttente.map((p) => (p.url
+    ? `<img src="${p.url}" alt="devis" title="${esc(p.nom || '')}">`
+    : `<span class="fichier-pdf">📄<br>${esc((p.nom || 'devis.pdf').slice(0, 24))}</span>`)).join('');
+  const lisibles = photosEnAttente.filter((p) => p.type === 'image' || p.pdf);
+  $('#b-ocr').hidden = !lisibles.length;
+  if (lisibles.length && (S.lecteurDevis || lisibles.some((p) => p.type === 'pdf'))) lireDevis();
 }
 $('#in-photo').addEventListener('change', async (e) => { await ajouterFichiersDevis([...e.target.files]); e.target.value = ''; });
 
@@ -206,6 +211,7 @@ async function contenuALire(max = 4) {
   const images = [];
   for (const p of photosEnAttente) {
     if (p.type === 'pdf') {
+      if (!p.pdf) continue;
       if (p.pdf.texteUtile) texte += `\n${p.pdf.textes.join('\n')}`;
       else for (let i = 1; i <= Math.min(p.pdf.nb, 3); i++) images.push(await p.pdf.image(i));
     } else images.push(p.blob);

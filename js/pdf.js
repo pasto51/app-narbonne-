@@ -1,10 +1,12 @@
 // Lecture des PDF (devis, catalogues promo) avec pdf.js, embarqué dans js/vendor.
 let libP;
 function pdfjs() {
-  libP ??= import('./vendor/pdf.min.mjs').then((m) => {
-    m.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
+  // Fichiers en .js (et non .mjs) : servis comme du JavaScript partout, claude.ai compris.
+  const base = new URL('js/vendor/', document.baseURI).href;
+  libP ??= import(`${base}pdf.min.js`).then((m) => {
+    m.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.js`;
     return m;
-  });
+  }).catch((e) => { libP = null; throw new Error(`lecteur PDF non chargé : ${e?.message || e}`); });
   return libP;
 }
 
@@ -13,7 +15,11 @@ export const estPdf = (f) => f && (f.type === 'application/pdf' || /\.pdf$/i.tes
 /** Ouvre un PDF et renvoie { nb, textes[], image(n) } — textes[i] = texte de la page i+1, lignes reconstituées. */
 export async function ouvrirPdf(blob, maxPages = 60) {
   const lib = await pdfjs();
-  const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+  const doc = await lib.getDocument({
+    data: new Uint8Array(await blob.arrayBuffer()),
+    isEvalSupported: false,
+    useSystemFonts: true,
+  }).promise;
   const nb = Math.min(doc.numPages, maxPages);
   const textes = [];
   for (let i = 1; i <= nb; i++) {
