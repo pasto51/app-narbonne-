@@ -3,7 +3,7 @@
 //              lecture du devis par Claude (sample).
 // - "local"  : ouverte ailleurs (GitHub Pages, fichier) -> IndexedDB du navigateur.
 
-import { lignesPromosClaude } from './match.js?v=19';
+import { lignesPromosClaude } from './match.js?v=20';
 
 const LOT = 150; // promos par document dans la base cloud
 

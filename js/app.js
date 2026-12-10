@@ -1,13 +1,13 @@
-import './compat.js?v=19';
+import './compat.js?v=20';
 import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
-} from './match.js?v=19';
-import { ouvrirStore } from './store.js?v=19';
-import { estPdf, ouvrirPdf } from './pdf.js?v=19';
-import { analyserTableau, lignesDepuisCsv } from './tableau.js?v=19';
-import { lireDevisLocal } from './devis.js?v=19';
+} from './match.js?v=20';
+import { ouvrirStore } from './store.js?v=20';
+import { estPdf, ouvrirPdf } from './pdf.js?v=20';
+import { analyserTableau, lignesDepuisCsv } from './tableau.js?v=20';
+import { lireDevisLocal } from './devis.js?v=20';
 
-const VERSION = '19 · 10/12 15:44';
+const VERSION = '20 · 10/12 15:47';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -196,6 +196,7 @@ async function ajouterFichiersDevis(fichiers) {
     if (estPdf(f)) {
       etatDevis(`⏳ Ouverture de ${f.name || 'du PDF'}…`);
       let pdf = null;
+      try { await verifierLisible(f); } catch (err) { etatDevis(`⚠️ ${err.message}`); continue; }
       try { pdf = await ouvrirPdf(f, 10); } catch (err) {
         console.error(err);
         etatDevis(`⚠️ Lecture auto impossible (${String(err?.message || err).slice(0, 100)}). Le PDF est gardé : saisis les produits à la main.`);
@@ -233,6 +234,15 @@ function zoneDepot(el, action, etat) {
     if (!f.length) { etat ? (etat().textContent = AUCUN_FICHIER) : toast(AUCUN_FICHIER); return; }
     action(f);
   });
+}
+// Fichier illisible par le navigateur (OneDrive « dans le nuage », pièce jointe glissée depuis le mail…)
+const CONSEIL_FICHIER = 'Le fichier n’est pas vraiment sur le PC (fichier OneDrive/SharePoint resté en ligne, ou glissé directement depuis un mail). '
+  + 'Ouvre-le, fais « Enregistrer sous » sur le Bureau, puis glisse ce fichier-là ici (ou clique sur la zone pour le choisir).';
+async function verifierLisible(f) {
+  try { await f.slice(0, 8).arrayBuffer(); } catch (err) {
+    throw new Error(`${f.name || 'fichier'} illisible. ${CONSEIL_FICHIER}`);
+  }
+  if (f.size < 2000 && estPdf(f)) throw new Error(`${f.name || 'fichier'} ne fait que ${f.size} octets : ce n’est qu’un raccourci. ${CONSEIL_FICHIER}`);
 }
 const descr = (f) => `${f.name || 'fichier'} (${Math.max(1, Math.round((f.size || 0) / 1024))} Ko)`;
 zoneDepot($('#depot-devis'), async (f) => { toast(`Reçu : ${f.map(descr).join(', ')}`); await ajouterFichiersDevis(f); });
@@ -518,6 +528,7 @@ async function importerPromosFichiers(fichiers) {
   let texteBrut = '';
   try {
     for (const f of fichiers) {
+      await verifierLisible(f);
       if (estPdf(f)) {
         const pdf = await ouvrirPdf(f, 300);
         cellules.push(...pdf.cellules);
@@ -536,7 +547,9 @@ async function importerPromosFichiers(fichiers) {
     }
   } catch (err) {
     console.error(err);
-    etat.textContent = `Impossible d'ouvrir le fichier ${fichiers.map(descr).join(', ')} : ${err?.message || err}`;
+    etat.textContent = /illisible|raccourci/.test(err?.message) ? `⚠️ ${err.message}`
+      : /could not be found|NotFound|NotReadable/i.test(`${err?.name} ${err?.message}`) ? `⚠️ ${fichiers.map((f) => f.name).join(', ')} illisible. ${CONSEIL_FICHIER}`
+      : `Impossible d'ouvrir le fichier ${fichiers.map(descr).join(', ')} : ${err?.message || err}`;
     return;
   }
 
