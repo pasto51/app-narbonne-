@@ -80,6 +80,8 @@ function storeLocal() {
       if (s.promosManuelles) await put('meta', s.promosManuelles, 'promosManuelles');
     },
     lecteurDevis: null,
+    lecteurPromos: null,
+    maxImages: async () => 0,
   };
 }
 
@@ -128,25 +130,56 @@ function storeCloud(db, assets, sample) {
     exporter: null,
     importer: null,
     lecteurDevis: sample ? lecteurClaude(sample) : null,
+    lecteurPromos: sample ? lecteurPromosClaude(sample) : null,
+    maxImages: sample ? () => maxImages(sample) : async () => 0,
   };
 }
 
+async function maxImages(sample) {
+  const lim = await sample.limits?.().catch(() => null);
+  if (lim && !lim.images) return 0;
+  return typeof lim?.maxImages === 'number' ? lim.maxImages : 4;
+}
+
 function lecteurClaude(sample) {
-  return async (blobs) => {
-    const lim = await sample.limits?.().catch(() => null);
-    if (lim && !lim.images) throw new Error('lecture d’image indisponible');
-    const consigne = `Tu lis la photo d'un devis du magasin Narbonne Accessoires (accessoires de camping-car).
+  return async ({ images = [], texte = '' }) => {
+    const max = images.length ? await maxImages(sample) : 0;
+    if (images.length && !max && !texte) throw new Error('lecture d’image indisponible');
+    const consigne = `Voici un devis du magasin Narbonne Accessoires (accessoires de camping-car)${texte ? ', dont voici le texte extrait du PDF' : ' en image'}.
 Réponds UNIQUEMENT en JSON, sans texte autour, au format :
-{"numero_client": "string ou null", "nom_client": "string ou null", "date": "AAAA-MM-JJ ou null",
+{"numero_client": "string ou null", "nom_client": "string ou null", "telephone": "string ou null", "date": "AAAA-MM-JJ ou null",
  "lignes": [{"ref": "référence article telle qu'écrite", "designation": "libellé produit", "prix": nombre TTC unitaire ou null}]}
-Ne garde que les lignes produit (pas les totaux, remises globales, frais, TVA). Si une info est illisible, mets null.`;
-    const r = await sample.json(consigne, { images: blobs, modelTier: 'default' });
+Ne garde que les lignes produit (pas les totaux, remises globales, frais de port, TVA, acomptes). Si une info est absente ou illisible, mets null.
+${texte ? `\nTEXTE DU DEVIS :\n${texte.slice(0, 30000)}` : ''}`;
+    const r = await sample.json(consigne, images.length && max ? { images: images.slice(0, max), modelTier: 'default' } : { modelTier: 'default' });
     return {
       numero: r?.numero_client || null,
       nom: r?.nom_client || null,
+      tel: r?.telephone || null,
       date: r?.date || null,
       lignes: (r?.lignes || []).filter((l) => l && (l.ref || l.designation)),
     };
+  };
+}
+
+// Lit un morceau de catalogue / liste de promos et renvoie les articles en promo.
+function lecteurPromosClaude(sample) {
+  return async ({ images = [], texte = '', annee }) => {
+    const max = images.length ? await maxImages(sample) : 0;
+    const consigne = `Voici ${texte ? 'le texte extrait d’' : ''}une partie du document des promotions du mois du magasin Narbonne Accessoires (accessoires de camping-car).
+Liste TOUS les articles en promotion. Réponds UNIQUEMENT en JSON, sans texte autour :
+{"fin_validite": "AAAA-MM-JJ ou null (date de fin de l'opération si indiquée)",
+ "promos": [{"ref": "référence article ou null", "nom": "désignation complète avec la marque", "prix": nombre (prix promo TTC), "ancien_prix": nombre ou null, "remise_pct": nombre ou null, "fin": "AAAA-MM-JJ ou null"}]}
+Si l'année n'est pas écrite, prends ${annee}. N'invente aucun prix ni aucune référence : mets null si absent.
+${texte ? `\nTEXTE :\n${texte.slice(0, 40000)}` : ''}`;
+    const r = await sample.json(consigne, images.length && max ? { images: images.slice(0, max), modelTier: 'default' } : { modelTier: 'default' });
+    const fin = r?.fin_validite || null;
+    return (r?.promos || []).filter((p) => p && p.nom).map((p) => ({
+      ref: p.ref || '', name: p.nom, price: typeof p.prix === 'number' ? p.prix : null,
+      old_price: typeof p.ancien_prix === 'number' ? p.ancien_prix : null,
+      discount_pct: typeof p.remise_pct === 'number' ? Math.abs(p.remise_pct) : null,
+      ends: p.fin || fin,
+    }));
   };
 }
 

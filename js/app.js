@@ -2,6 +2,7 @@ import {
   aRappeler, idPromo, remise, refsDepuisTexte, parserPromosTexte, normaliser, normRef,
 } from './match.js';
 import { ouvrirStore } from './store.js';
+import { estPdf, ouvrirPdf } from './pdf.js';
 
 // ---------- Utilitaires ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -171,22 +172,52 @@ async function compresser(fichier, max = 1600) {
   return new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.8));
 }
 
-$('#in-photo').addEventListener('change', async (e) => {
-  for (const f of e.target.files) {
-    const blob = await compresser(f);
-    photosEnAttente.push({ blob, url: URL.createObjectURL(blob) });
+async function ajouterFichiersDevis(fichiers) {
+  for (const f of fichiers) {
+    if (estPdf(f)) {
+      try {
+        const pdf = await ouvrirPdf(f, 10);
+        const apercu = await pdf.image(1, 300);
+        photosEnAttente.push({ blob: f, type: 'pdf', nom: f.name, pdf, url: URL.createObjectURL(apercu) });
+      } catch (err) { console.error(err); toast(`PDF illisible : ${f.name}`); }
+    } else if (f.type.startsWith('image/')) {
+      const blob = await compresser(f);
+      photosEnAttente.push({ blob, type: 'image', url: URL.createObjectURL(blob) });
+    }
   }
-  e.target.value = '';
-  $('#apercu-photos').innerHTML = photosEnAttente.map((p) => `<img src="${p.url}" alt="devis">`).join('');
+  $('#apercu-photos').innerHTML = photosEnAttente.map((p) => `<img src="${p.url}" alt="devis" title="${esc(p.nom || '')}">`).join('');
   $('#b-ocr').hidden = !photosEnAttente.length;
-  if (S.lecteurDevis && photosEnAttente.length) lireDevis(); // lecture auto par Claude
-});
+  if (photosEnAttente.length && (S.lecteurDevis || photosEnAttente.some((p) => p.type === 'pdf'))) lireDevis();
+}
+$('#in-photo').addEventListener('change', async (e) => { await ajouterFichiersDevis([...e.target.files]); e.target.value = ''; });
+
+// Glisser-déposer (PC)
+function zoneDepot(el, action) {
+  el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('survol'); });
+  el.addEventListener('dragleave', () => el.classList.remove('survol'));
+  el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('survol'); action([...e.dataTransfer.files]); });
+}
+zoneDepot($('#depot-devis'), ajouterFichiersDevis);
+
+// Texte des PDF + images (photos, ou pages de PDF scannés) à faire lire.
+async function contenuALire(max = 4) {
+  let texte = '';
+  const images = [];
+  for (const p of photosEnAttente) {
+    if (p.type === 'pdf') {
+      if (p.pdf.texteUtile) texte += `\n${p.pdf.textes.join('\n')}`;
+      else for (let i = 1; i <= Math.min(p.pdf.nb, 3); i++) images.push(await p.pdf.image(i));
+    } else images.push(p.blob);
+  }
+  return { texte: texte.trim(), images: images.slice(0, max) };
+}
 
 // Lecture locale (hors claude.ai) : OCR Tesseract, on ne récupère que des références.
-async function lecteurTesseract(blobs) {
-  const { default: Tesseract } = await import('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js');
-  let texte = '';
-  for (const b of blobs) texte += `\n${(await Tesseract.recognize(b, 'fra')).data.text}`;
+async function lecteurTesseract({ images, texte = '' }) {
+  if (images.length) {
+    const { default: Tesseract } = await import('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js');
+    for (const b of images) texte += `\n${(await Tesseract.recognize(b, 'fra')).data.text}`;
+  }
   return { lignes: refsDepuisTexte(texte, PROMOS).slice(0, 25).map((r) => ({ ref: r.ref, designation: r.promo?.name || '' })) };
 }
 
@@ -195,10 +226,11 @@ async function lireDevis() {
   b.disabled = true; b.textContent = '⏳ Lecture du devis…';
   try {
     const lire = S.lecteurDevis || lecteurTesseract;
-    const res = await lire(photosEnAttente.map((p) => p.blob));
+    const res = await lire(await contenuALire(await S.maxImages() || 4));
     const f = $('#f-devis');
     if (res.numero && !f.numero.value) f.numero.value = res.numero;
     if (res.nom && !f.nom.value) f.nom.value = res.nom;
+    if (res.tel && !f.tel.value) f.tel.value = res.tel;
     if (res.date && /^\d{4}-\d{2}-\d{2}$/.test(res.date)) f.dateDevis.value = res.date;
     const connues = new Map(PROMOS.filter((p) => p.ref).map((p) => [normRef(p.ref), p]));
     const lignes = res.lignes.map((l) => ({ ...l, promo: connues.get(normRef(l.ref)) }));
@@ -256,7 +288,7 @@ $('#f-devis').addEventListener('submit', async (e) => {
     const existant = await S.lireClient(numero);
     const photos = [];
     for (const p of photosEnAttente) {
-      try { photos.push(await S.ajouterPhoto(p.blob)); } catch { toast('Photo non enregistrée'); }
+      try { photos.push({ id: await S.ajouterPhoto(p.blob), type: p.type, nom: p.nom || '' }); } catch { toast('Fichier non enregistré'); }
     }
     const devis = { date: f.dateDevis.value || aujourdhui(), photos, note: f.note.value.trim() };
     const c = existant || { numero, creeLe: new Date().toISOString(), interets: [], contacts: [], devis: [], statut: 'en cours' };
@@ -300,8 +332,9 @@ $('#recherche-client').addEventListener('input', rendreClients);
 async function ouvrirFiche(numero) {
   const c = await S.lireClient(numero);
   if (!c) return;
-  const ids = (c.devis || []).flatMap((d) => d.photos || []);
-  const urls = await Promise.all(ids.map((id) => S.urlPhoto(id)));
+  const fichiers = (c.devis || []).flatMap((d) => d.photos || []).map((f) => (typeof f === 'string' ? { id: f, type: 'image' } : f));
+  const ids = fichiers.map((f) => f.id);
+  for (const f of fichiers) f.url = await S.urlPhoto(f.id);
   const el = $('#fiche');
   el.innerHTML = `
     <button class="fermer" aria-label="Fermer">✕</button>
@@ -312,7 +345,9 @@ async function ouvrirFiche(numero) {
         ${[['chaud', '🔥 Chaud'], ['tiede', '🙂 Tiède'], ['froid', '🧊 Froid']].map(([v, l]) => `<option ${v === c.chaleur ? 'selected' : ''} value="${v}">${l}</option>`).join('')}</select></label>
       <label>Statut<select id="fc-statut">
         ${['en cours', 'vendu', 'perdu'].map((v) => `<option ${v === c.statut ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
-    ${urls.filter(Boolean).length ? `<h2>Devis</h2><div class="photos">${urls.filter(Boolean).map((u) => `<img src="${esc(u)}" alt="devis">`).join('')}</div>` : ''}
+    ${fichiers.some((f) => f.url) ? `<h2>Devis</h2><div class="photos">${fichiers.filter((f) => f.url).map((f) => (f.type === 'pdf'
+    ? `<a class="fichier-pdf" href="${esc(f.url)}" target="_blank" rel="noopener" download="${esc(f.nom || 'devis.pdf')}">📄<br>${esc((f.nom || 'devis.pdf').slice(0, 24))}</a>`
+    : `<img src="${esc(f.url)}" alt="devis">`)).join('')}</div>` : ''}
     ${(c.devis || []).filter((d) => d.note).map((d) => `<div class="histo">${dateFr(d.date)} – ${esc(d.note)}</div>`).join('')}
     <h2>Produits suivis</h2><div id="fc-interets"></div>
     <button type="button" id="fc-add" class="secondaire">+ Ajouter un produit</button>
@@ -361,13 +396,78 @@ function rendrePromos() {
   $('#liste-promos').innerHTML = liste.length ? liste.map((p) => {
     const url = lienSur(p.url);
     return `<div class="carte"><div class="tete"><div>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(p.name)}</a>` : esc(p.name)}
-      <div class="sous">${p.ref ? `réf. ${esc(p.ref)}` : 'réf. inconnue'}${p.ends ? ` · fin ${dateFr(p.ends)}` : ''}${p.source === 'manuel' ? ' · saisie manuelle' : ''}</div></div>
+      <div class="sous">${p.ref ? `réf. ${esc(p.ref)}` : 'réf. inconnue'}${p.ends ? ` · fin ${dateFr(p.ends)}` : ''}${p.source === 'manuel' ? ' · saisie manuelle' : p.source === 'pdf' ? ' · catalogue PDF' : ''}</div></div>
       ${remise(p) ? `<span class="score">-${remise(p)}%</span>` : ''}</div>
       <span class="prix">${euro(p.price)}</span>${p.old_price ? `<span class="barre">${euro(p.old_price)}</span>` : ''}
     </div>`;
   }).join('') : '<div class="vide">Aucune promo chargée pour l’instant.<br>Ajoute-les à la main ci-dessous en attendant la récupération automatique.</div>';
 }
 $('#recherche-promo').addEventListener('input', rendrePromos);
+
+async function importerPromosFichiers(fichiers) {
+  const etat = $('#import-promos-etat');
+  if (!S.lecteurPromos) {
+    // Hors claude.ai : on extrait le texte pour le compléter à la main.
+    let t = '';
+    for (const f of fichiers.filter(estPdf)) t += (await ouvrirPdf(f)).textes.join('\n');
+    $('#promos-texte').value = t;
+    $('#promos-texte').closest('details').open = true;
+    toast('Texte extrait : mets-le au format REF ; Nom ; prix ; ancien prix');
+    return;
+  }
+  const annee = new Date().getFullYear();
+  const trouvees = [];
+  const lots = []; // morceaux à faire lire : {texte} ou {images}
+  const maxImg = Math.max(1, Math.min(await S.maxImages(), 3));
+  try {
+    etat.textContent = '⏳ Ouverture du fichier…';
+    for (const f of fichiers) {
+      if (estPdf(f)) {
+        const pdf = await ouvrirPdf(f, 80);
+        if (pdf.texteUtile) {
+          for (let i = 0; i < pdf.nb; i += 4) lots.push({ texte: pdf.textes.slice(i, i + 4).join('\n\n') });
+        } else {
+          for (let i = 1; i <= pdf.nb; i += maxImg) {
+            lots.push({ pages: Array.from({ length: Math.min(maxImg, pdf.nb - i + 1) }, (_, k) => i + k), pdf });
+          }
+        }
+      } else if (f.type.startsWith('image/')) lots.push({ images: [await compresser(f, 2000)] });
+    }
+    for (let i = 0; i < lots.length; i++) {
+      etat.textContent = `⏳ Claude lit les promos… ${i + 1}/${lots.length} (${trouvees.length} trouvées)`;
+      const l = lots[i];
+      const images = l.images || (l.pages ? await Promise.all(l.pages.map((n) => l.pdf.image(n, 1800))) : []);
+      try { trouvees.push(...await S.lecteurPromos({ texte: l.texte || '', images, annee })); } catch (err) {
+        console.error(err);
+        if (err?.code === 'not_granted') throw err;
+      }
+    }
+  } catch (err) {
+    console.error(err);
+    etat.textContent = 'Lecture impossible. Réessaie, ou colle les promos à la main.';
+    return;
+  }
+  const parId = new Map();
+  for (const p of trouvees) parId.set(idPromo(p), { ...p, discount_pct: p.discount_pct || remise(p) || null, source: 'pdf', fichier: fichiers[0]?.name || '' });
+  const nouvelles = [...parId.values()];
+  if (!nouvelles.length) { etat.textContent = 'Aucune promo trouvée dans ce fichier.'; return; }
+  const actuelles = await S.promosManuelles();
+  const choix = actuelles.some((p) => p.source === 'pdf')
+    ? await choisir(`${nouvelles.length} promos lues. Les promos du PDF précédent :`, [
+      { label: 'Remplacer (nouveau mois)', value: 'remplacer', cls: 'ok' },
+      { label: 'Garder et ajouter', value: 'ajouter' },
+    ])
+    : 'ajouter';
+  if (!choix) { etat.textContent = 'Import annulé.'; return; }
+  const base = choix === 'remplacer' ? actuelles.filter((p) => p.source !== 'pdf') : actuelles;
+  await S.ecrirePromosManuelles([...base, ...nouvelles]);
+  await chargerPromos(); rendrePromos();
+  etat.textContent = `✅ ${nouvelles.length} promos importées (${nouvelles.filter((p) => p.ref).length} avec référence). Vérifie-les ci-dessous.`;
+  const n = aRappeler(CLIENTS, PROMOS).length;
+  if (n) toast(`🔥 ${n} client(s) à rappeler !`);
+}
+$('#in-promos-pdf').addEventListener('change', async (e) => { const f = [...e.target.files]; e.target.value = ''; await importerPromosFichiers(f); });
+zoneDepot($('#depot-promos'), importerPromosFichiers);
 
 $('#b-import-promos').addEventListener('click', async () => {
   const nouvelles = parserPromosTexte($('#promos-texte').value);

@@ -43,8 +43,9 @@
           </label>
         </div>
 
-        <label class="photo-btn">📷 Photo du devis
-          <input id="in-photo" type="file" accept="image/*" capture="environment" multiple hidden>
+        <label class="photo-btn depot" id="depot-devis">📄 PDF ou 📷 photo du devis
+          <span class="aide">sur PC : glisse le PDF ici</span>
+          <input id="in-photo" type="file" accept="application/pdf,.pdf,image/*" multiple hidden>
         </label>
         <div id="apercu-photos" class="photos"></div>
         <button type="button" id="b-ocr" class="secondaire" hidden>🔎 Lire le devis</button>
@@ -67,6 +68,11 @@
 
     <!-- PROMOS -->
     <section id="v-promos" class="vue">
+      <label class="photo-btn depot" id="depot-promos">📄 Importer le PDF des promos du mois
+        <span class="aide">sur PC : glisse le PDF ici · Claude lit les références et les prix</span>
+        <input id="in-promos-pdf" type="file" accept="application/pdf,.pdf,image/*" multiple hidden>
+      </label>
+      <div id="import-promos-etat" class="aide"></div>
       <input id="recherche-promo" type="search" placeholder="Rechercher une promo, une référence…">
       <div id="liste-promos"></div>
       <details class="bloc">

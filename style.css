@@ -96,3 +96,7 @@ button.carte.cliquable { display: block; width: 100%; text-align: left; font: in
 #zoom { width: 98vw; max-height: 96vh; background: #000; }
 #zoom img { width: 100%; display: block; }
 a { color: var(--bleu2); }
+.depot { border: 2px dashed #b9cbdc; }
+.depot .aide { display: block; font-weight: 400; margin-top: 2px; }
+.depot.survol { background: #d4e4f2; border-color: var(--bleu2); }
+.fichier-pdf { display: inline-flex; align-items: center; justify-content: center; width: 84px; height: 84px; border-radius: 8px; background: #fde9cf; color: #8a4b0b; font-size: .75rem; text-align: center; padding: 4px; overflow: hidden; text-decoration: none; word-break: break-all; }
