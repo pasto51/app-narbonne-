@@ -82,3 +82,17 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .interet label.mini { font-size: .72rem; margin: 0 0 4px; }
 .interet label.mini input { margin-top: 2px; }
 [hidden] { display: none !important; }
+.top { padding-top: calc(14px + env(safe-area-inset-top)); }
+.danger { background: var(--rouge); color: #fff; font-weight: 600; }
+.ok { background: var(--vert); color: #fff; font-weight: 600; }
+.lien.gris { color: var(--gris); }
+.choix { padding: 18px; display: flex; flex-direction: column; gap: 6px; }
+.choix h2 { margin: 0 0 8px; }
+.choix button { width: 100%; min-height: 46px; }
+button.carte.cliquable { display: block; width: 100%; text-align: left; font: inherit; color: inherit; border: 0; }
+.tel { font-size: .9rem; margin: 0 0 8px; }
+.tel span { font-weight: 700; user-select: all; }
+.tel .lien { color: var(--bleu2); margin-left: 6px; }
+#zoom { width: 98vw; max-height: 96vh; background: #000; }
+#zoom img { width: 100%; display: block; }
+a { color: var(--bleu2); }

@@ -24,6 +24,12 @@ Pense à faire **Promos › Sauvegarde › Exporter** de temps en temps.
 
 ## Mise en ligne
 
+**Lien principal (claude.ai)** : https://claude.ai/artifact/Aq4SpQzJYA1HMr12UdLobN
+Dans ce mode, les clients sont synchronisés entre téléphone et ordi, et c'est Claude qui lit la photo du devis.
+Les promos du site y sont injectées depuis `data/promos.json`.
+
+Autres options :
+
 L'appli est un site statique : `index.html` + `js/` + `data/promos.json`.
 - GitHub Pages : Settings › Pages › Deploy from branch. Les promos sont mises à jour par l'action.
   Sur le téléphone : ouvrir l'URL puis « Ajouter à l'écran d'accueil ».
