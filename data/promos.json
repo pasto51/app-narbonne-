@@ -1,6 +1,95 @@
 {
- "updated_at": null,
+ "updated_at": "2026-12-16T01:08:19+00:00",
  "source": "https://www.narbonneaccessoires.fr",
- "count": 0,
- "promos": []
+ "count": 8,
+ "promos": [
+  {
+   "ref": "3700628272519",
+   "name": "Lampe anti-moustiques",
+   "url": "https://www.narbonneaccessoires.fr/fr-fr/accessoires-de-camping-accessoires-auvents/lampe-anti-moustiques-p-20480.htm",
+   "price": 11.9,
+   "old_price": null,
+   "brand": "Baya Sun",
+   "ends": "2030-12-31",
+   "discount_pct": null,
+   "source": "site"
+  },
+  {
+   "ref": "3700628254805",
+   "name": "Coussin cervical",
+   "url": "https://www.narbonneaccessoires.fr/fr-fr/mobilier-de-camping/coussin-cervical-p-20171.htm",
+   "price": 7.9,
+   "old_price": null,
+   "brand": "Soplair",
+   "ends": "2026-12-19",
+   "discount_pct": null,
+   "source": "site"
+  },
+  {
+   "ref": "3154020027961",
+   "name": "Batterie Lithium portable pour camping-car : 520",
+   "url": "https://www.narbonneaccessoires.fr/fr-fr/batterie-pile-et-accu/batterie-lith-portable-gys-batterie-lithium-power-pack-520-p-23450.htm",
+   "price": 249.0,
+   "old_price": null,
+   "brand": "GYS",
+   "ends": "2030-12-31",
+   "discount_pct": null,
+   "source": "site"
+  },
+  {
+   "ref": "2000291240008",
+   "name": "Power station PowerRoam pour camping-car",
+   "url": "https://www.narbonneaccessoires.fr/fr-fr/batteries-nomades/power-station-powerroam-p-29124.htm",
+   "price": 849.0,
+   "old_price": null,
+   "brand": "Ugreen",
+   "ends": "2030-12-31",
+   "discount_pct": null,
+   "source": "site"
+  },
+  {
+   "ref": "8718531361317",
+   "name": "Batterie Lithium Epsilon pour camping-car : 90 Ah",
+   "url": "https://www.narbonneaccessoires.fr/fr-fr/batterie-pile-et-accu/batterie-lithium-epsilon-90-ah-p-20169.htm",
+   "price": 899.0,
+   "old_price": null,
+   "brand": "Super B",
+   "ends": "2030-12-31",
+   "discount_pct": null,
+   "source": "site"
+  },
+  {
+   "ref": "3700628252863",
+   "name": "Batterie lithium 12V pour camping-car ou caravane : 200A",
+   "url": "https://www.narbonneaccessoires.fr/fr-fr/batterie-pile-et-accu/batterie-lithium-200a-p-18416.htm",
+   "price": 799.0,
+   "old_price": null,
+   "brand": "Koonekt",
+   "ends": "2030-12-31",
+   "discount_pct": null,
+   "source": "site"
+  },
+  {
+   "ref": "2000184500004",
+   "name": "Repose-jambes Cruiser : Coloris bleu",
+   "url": "https://www.narbonneaccessoires.fr/fr-fr/mobilier-de-camping/repose-jambes-cruiser-coloris-bleu-p-18450.htm",
+   "price": 5.0,
+   "old_price": null,
+   "brand": "Westfield",
+   "ends": "2030-12-31",
+   "discount_pct": null,
+   "source": "site"
+  },
+  {
+   "ref": "3700628254690",
+   "name": "Bain de soleil Maui",
+   "url": "https://www.narbonneaccessoires.fr/fr-fr/mobilier-de-camping/bain-de-soleil-maui-p-21222.htm",
+   "price": 99.0,
+   "old_price": null,
+   "brand": "Soplair",
+   "ends": "2030-12-31",
+   "discount_pct": null,
+   "source": "site"
+  }
+ ]
 }
